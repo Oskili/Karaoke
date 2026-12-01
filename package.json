@@ -1,7 +1,7 @@
 {
   "name": "aurasing",
   "productName": "AuraSing",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "AuraSing — Karaoke de escritorio estilo Apple Music Sing para Windows",
   "main": "dist-electron/main.cjs",
   "author": "AuraSing",

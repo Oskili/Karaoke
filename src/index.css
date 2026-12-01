@@ -81,3 +81,39 @@ input[type='range'].sing-slider::-webkit-slider-thumb {
 input[type='range'].sing-slider::-webkit-slider-thumb:hover {
   transform: scale(1.18);
 }
+
+/* Liquid smooth word fill for active karaoke line */
+.lyric-word-active {
+  display: inline-block;
+  padding: 0.14em 0.04em;
+  margin: -0.14em 0;
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 1) 0%,
+    rgba(255, 255, 255, 1) 42%,
+    rgba(255, 255, 255, 0.34) 58%,
+    rgba(255, 255, 255, 0.34) 100%
+  );
+  background-size: 260% 100%;
+  background-position: 100% 0%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  will-change: background-position, transform;
+}
+
+@keyframes lyricBreathDot {
+  0%, 100% {
+    opacity: 0.28;
+    transform: scale(0.84);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.16);
+  }
+}
+
+.lyric-breath-dot {
+  animation: lyricBreathDot 1.6s ease-in-out infinite;
+}

@@ -37,6 +37,9 @@ export class KaraokeAudioEngine {
   private syncRafId: number | null = null;
   private initialized = false;
   private freqBuf = new Uint8Array(256);
+  private lastRawAudioTime = 0;
+  private lastPreciseTime = 0;
+  private lastPerfNow = 0;
 
   private onTimeUpdateCb?: (time: number, duration: number) => void;
   private onEndedCb?: () => void;
@@ -61,15 +64,28 @@ export class KaraokeAudioEngine {
     });
     this.primaryEl.addEventListener('ended', () => {
       this.stopSyncLoop();
+      this.resetClockAnchor(this.primaryEl.currentTime);
       this.onPlayStateCb?.(false);
       this.onEndedCb?.();
     });
     this.primaryEl.addEventListener('play', () => {
+      this.resetClockAnchor(this.primaryEl.currentTime);
       this.onPlayStateCb?.(true);
     });
     this.primaryEl.addEventListener('pause', () => {
+      this.resetClockAnchor(this.primaryEl.currentTime);
       this.onPlayStateCb?.(false);
     });
+    this.primaryEl.addEventListener('seeked', () => {
+      this.resetClockAnchor(this.primaryEl.currentTime);
+    });
+  }
+
+  private resetClockAnchor(audioTime?: number) {
+    const t = Math.max(0, audioTime ?? (this.primaryEl.currentTime || 0));
+    this.lastRawAudioTime = t;
+    this.lastPreciseTime = t;
+    this.lastPerfNow = performance.now();
   }
 
   setCallbacks(cbs: {
@@ -269,6 +285,7 @@ export class KaraokeAudioEngine {
 
     this.primaryEl.playbackRate = this.tempo;
     this.vocalsEl.playbackRate = this.tempo;
+    this.resetClockAnchor(0);
     this.applyRouting();
   }
 
@@ -301,6 +318,7 @@ export class KaraokeAudioEngine {
     this.vocalsEl.currentTime = savedTime;
     this.primaryEl.playbackRate = this.tempo;
     this.vocalsEl.playbackRate = this.tempo;
+    this.resetClockAnchor(savedTime);
     this.applyRouting();
 
     if (wasPlaying) {
@@ -340,9 +358,11 @@ export class KaraokeAudioEngine {
     if (this.isStemsMode) {
       this.vocalsEl.currentTime = this.primaryEl.currentTime;
       await Promise.all([this.primaryEl.play(), this.vocalsEl.play().catch(() => {})]);
+      this.resetClockAnchor(this.primaryEl.currentTime);
       this.startSyncLoop();
     } else {
       await this.primaryEl.play();
+      this.resetClockAnchor(this.primaryEl.currentTime);
     }
   }
 
@@ -350,6 +370,7 @@ export class KaraokeAudioEngine {
     this.primaryEl.pause();
     this.vocalsEl.pause();
     this.stopSyncLoop();
+    this.resetClockAnchor(this.primaryEl.currentTime);
   }
 
   async togglePlay(): Promise<boolean> {
@@ -367,6 +388,8 @@ export class KaraokeAudioEngine {
     if (this.isStemsMode) {
       this.vocalsEl.currentTime = safe;
     }
+    this.resetClockAnchor(safe);
+    this.onTimeUpdateCb?.(safe, this.primaryEl.duration || 0);
   }
 
   setVocalGuide(val: number) {
@@ -383,10 +406,46 @@ export class KaraokeAudioEngine {
     this.tempo = Math.max(0.75, Math.min(1.25, rate));
     this.primaryEl.playbackRate = this.tempo;
     this.vocalsEl.playbackRate = this.tempo;
+    this.resetClockAnchor(this.primaryEl.currentTime);
   }
 
   getCurrentTime(): number {
     return this.primaryEl.currentTime || 0;
+  }
+
+  getPreciseTime(): number {
+    const raw = this.primaryEl.currentTime || 0;
+    const now = performance.now();
+    if (this.primaryEl.paused || this.primaryEl.ended || this.primaryEl.readyState < 2) {
+      this.lastRawAudioTime = raw;
+      this.lastPreciseTime = raw;
+      this.lastPerfNow = now;
+      return raw;
+    }
+
+    const dt = Math.max(0, Math.min(0.1, (now - this.lastPerfNow) / 1000));
+    this.lastPerfNow = now;
+
+    // Snap immediately on external seeks or big jumps
+    if (Math.abs(raw - this.lastPreciseTime) > 0.12) {
+      this.lastRawAudioTime = raw;
+      this.lastPreciseTime = raw;
+      return raw;
+    }
+
+    let next = this.lastPreciseTime + dt * this.tempo;
+
+    // Gently phase-lock toward hardware audio clock whenever it ticks, without backwards jitter
+    if (Math.abs(raw - this.lastRawAudioTime) > 0.0005) {
+      this.lastRawAudioTime = raw;
+      const err = raw - next;
+      next = Math.max(this.lastPreciseTime, next + err * 0.25);
+    }
+
+    // Prevent runaway drift if audio buffers/stalls
+    next = Math.min(next, raw + 0.08 * this.tempo);
+    this.lastPreciseTime = Math.max(0, next);
+    return this.lastPreciseTime;
   }
 
   getDuration(): number {

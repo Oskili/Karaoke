@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { FileAudio, Mic2, Music2, QrCode, Search, SlidersHorizontal } from 'lucide-react';
 import { LyricLine, Track } from '../types/karaoke';
 
@@ -10,6 +10,8 @@ interface LyricsStageProps {
   effectiveTime: number;
   offsetSec: number;
   fontScale: number;
+  playing: boolean;
+  getPreciseTime: () => number;
   loadingStatus: string | null;
   onSeek: (timeSec: number) => void;
   onAdjustOffset: (delta: number) => void;
@@ -28,6 +30,8 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
   effectiveTime,
   offsetSec,
   fontScale,
+  playing,
+  getPreciseTime,
   loadingStatus,
   onSeek,
   onAdjustOffset,
@@ -39,6 +43,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const activeWordRefs = useRef<Array<HTMLSpanElement | null>>([]);
 
   useEffect(() => {
     if (activeIndex < 0) return;
@@ -47,6 +52,50 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, [activeIndex]);
+
+  useLayoutEffect(() => {
+    const activeLine = activeIndex >= 0 ? lines[activeIndex] : undefined;
+    if (!activeLine) return;
+
+    activeWordRefs.current.length = activeLine.words.length;
+
+    const paintWords = (t: number) => {
+      const words = activeLine.words;
+      for (let i = 0; i < words.length; i++) {
+        const el = activeWordRefs.current[i];
+        if (!el) continue;
+        const word = words[i];
+        const dur = Math.max(0.08, word.endTime - word.time);
+        const overlap = Math.min(0.045, dur * 0.12);
+        const start = word.time - overlap * 0.5;
+        const span = dur + overlap;
+        const raw = (t - start) / span;
+        const p = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
+
+        const bgX = (1 - p) * 100;
+        const lift = -Math.sin(p * Math.PI) * 2.2;
+        const glow = p <= 0 ? 0 : p < 0.7 ? (p / 0.7) * 0.36 : 0.36 - ((p - 0.7) / 0.3) * 0.1;
+
+        el.style.backgroundPosition = `${bgX.toFixed(2)}% 0%`;
+        el.style.transform =
+          lift < -0.04 ? `translate3d(0, ${lift.toFixed(2)}px, 0)` : 'translate3d(0, 0, 0)';
+        el.style.filter =
+          glow > 0.01 ? `drop-shadow(0 0 14px rgba(255, 255, 255, ${glow.toFixed(3)}))` : 'none';
+      }
+    };
+
+    paintWords(getPreciseTime() + offsetSec);
+
+    if (!playing) return;
+
+    let rafId = 0;
+    const tick = () => {
+      paintWords(getPreciseTime() + offsetSec);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeIndex, lines, offsetSec, effectiveTime, playing, getPreciseTime]);
 
   // Welcome state when no song is loaded
   if (!track && !loadingStatus) {
@@ -153,21 +202,21 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
             </button>
             <span className="mx-0.5 h-3 w-px bg-white/15" />
             <button
-              onClick={() => onAdjustOffset(-0.2)}
-              title="Adelantar letra 0.2s"
+              onClick={() => onAdjustOffset(-0.1)}
+              title="Adelantar letra 0.1s"
               className="rounded-full px-2 py-0.5 hover:bg-white/15"
             >
-              -0.2s
+              -0.1s
             </button>
             <span className="font-mono text-[11px] text-white/60">
               {offsetSec >= 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
             </span>
             <button
-              onClick={() => onAdjustOffset(0.2)}
-              title="Retrasar letra 0.2s"
+              onClick={() => onAdjustOffset(0.1)}
+              title="Retrasar letra 0.1s"
               className="rounded-full px-2 py-0.5 hover:bg-white/15"
             >
-              +0.2s
+              +0.1s
             </button>
             <span className="mx-1 h-3 w-px bg-white/15" />
             <button
@@ -210,14 +259,12 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
             <div className="mb-8 flex items-center gap-2.5 pl-1">
               {[0, 1, 2].map((dot) => {
                 const remaining = Math.max(0, gapTargetTime - effectiveTime);
-                const pulse = Math.sin(effectiveTime * 3.5 - dot * 0.9) * 0.5 + 0.5;
                 return (
                   <span
                     key={dot}
-                    className="h-3.5 w-3.5 rounded-full bg-white transition-transform duration-150"
+                    className="lyric-breath-dot h-3.5 w-3.5 rounded-full bg-white"
                     style={{
-                      opacity: 0.3 + pulse * 0.65,
-                      transform: `scale(${0.85 + pulse * 0.3})`,
+                      animationDelay: `${dot * 0.24}s`,
                     }}
                     title={`Siguiente verso en ${Math.ceil(remaining)}s`}
                   />
@@ -261,17 +308,6 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
                     }}
                   >
                     {line.words.map((word, wIdx) => {
-                      let fillPct = 0;
-                      if (isPast) {
-                        fillPct = 100;
-                      } else if (isActive) {
-                        const dur = Math.max(0.12, word.endTime - word.time);
-                        fillPct = Math.max(
-                          0,
-                          Math.min(100, ((effectiveTime - word.time) / dur) * 100)
-                        );
-                      }
-
                       if (!isActive) {
                         return (
                           <span
@@ -285,46 +321,13 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
                         );
                       }
 
-                      if (fillPct <= 0.5) {
-                        return (
-                          <span
-                            key={wIdx}
-                            className="inline-block py-[0.14em] -my-[0.14em] px-[0.04em] text-white/40 transition-transform duration-150"
-                          >
-                            {word.text}
-                          </span>
-                        );
-                      }
-
-                      if (fillPct >= 99.5) {
-                        return (
-                          <span
-                            key={wIdx}
-                            className="inline-block py-[0.14em] -my-[0.14em] px-[0.04em] text-white transition-transform duration-150"
-                            style={{
-                              textShadow: '0 0 18px rgba(255,255,255,0.35)',
-                            }}
-                          >
-                            {word.text}
-                          </span>
-                        );
-                      }
-
-                      const leadStop = Math.max(0, fillPct - 5);
-                      const trailStop = Math.min(100, fillPct + 5);
-
                       return (
                         <span
                           key={wIdx}
-                          className="relative inline-block py-[0.14em] -my-[0.14em] px-[0.04em] transition-transform duration-150"
-                          style={{
-                            transform: 'translateY(-1.5px)',
-                            backgroundImage: `linear-gradient(90deg, rgba(255,255,255,1) ${leadStop}%, rgba(255,255,255,0.38) ${trailStop}%)`,
-                            WebkitBackgroundClip: 'text',
-                            backgroundClip: 'text',
-                            color: 'transparent',
-                            filter: 'drop-shadow(0 0 14px rgba(255,255,255,0.32))',
+                          ref={(el) => {
+                            activeWordRefs.current[wIdx] = el;
                           }}
+                          className="lyric-word-active"
                         >
                           {word.text}
                         </span>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PartyPopper, Sparkles, UploadCloud } from 'lucide-react';
 import { DEFAULT_PALETTE, extractPaletteFromImage, ColorPalette } from './audio/colorExtractor';
 import { KaraokeAudioEngine } from './audio/KaraokeAudioEngine';
@@ -152,12 +152,26 @@ export function App() {
     });
   }, [refreshLibrary]);
 
-  // Effective lyric timestamp & active line index
+  // Effective lyric timestamp & 60fps-synced active line index
   const effectiveTime = currentTime + lyricOffsetSec;
-  const activeLineIndex = useMemo(
-    () => findActiveLineIndex(lyricLines, effectiveTime),
-    [lyricLines, effectiveTime]
-  );
+  const [activeLineIndex, setActiveLineIndex] = useState(-1);
+  const lyricLinesRef = useRef(lyricLines);
+  const lyricOffsetRef = useRef(lyricOffsetSec);
+  const activeLineIndexRef = useRef(activeLineIndex);
+  lyricLinesRef.current = lyricLines;
+  lyricOffsetRef.current = lyricOffsetSec;
+  activeLineIndexRef.current = activeLineIndex;
+
+  useEffect(() => {
+    const t = audioRef.current?.getPreciseTime() ?? currentTime;
+    const nextIdx = findActiveLineIndex(lyricLines, t + lyricOffsetSec);
+    if (nextIdx !== activeLineIndexRef.current) {
+      activeLineIndexRef.current = nextIdx;
+      setActiveLineIndex(nextIdx);
+    }
+  }, [lyricLines, lyricOffsetSec, currentTime]);
+
+  const getPreciseTime = useCallback(() => audioRef.current?.getPreciseTime() ?? 0, []);
 
   // Sync playback state to PartyServer (for phone remote)
   useEffect(() => {
@@ -430,30 +444,36 @@ export function App() {
     });
   }, [micActive, playQueueItem, queue]);
 
-  // Animation loop for bass pulse & live vocal pitch detection
+  // Animation loop for 60fps lyric line sync, bass pulse & live vocal pitch detection
   useEffect(() => {
     let raf = 0;
-    let lastUiSync = 0;
+    let lastBassSync = 0;
+    let lastPitchSync = 0;
     const loop = (now: number) => {
-      if (playing && audioRef.current) {
-        setBassEnergy(audioRef.current.getBassEnergy());
-      } else {
-        setBassEnergy(0);
-      }
+      const engine = audioRef.current;
+      if (playing && engine) {
+        const preciseTime = engine.getPreciseTime();
+        const effTime = preciseTime + lyricOffsetRef.current;
+        const nextIdx = findActiveLineIndex(lyricLinesRef.current, effTime);
+        if (nextIdx !== activeLineIndexRef.current) {
+          activeLineIndexRef.current = nextIdx;
+          setActiveLineIndex(nextIdx);
+        }
 
-      if (micActive && playing && micRef.current && audioRef.current) {
-        if (now - lastUiSync > 50) {
-          lastUiSync = now;
+        if (now - lastBassSync > 32) {
+          lastBassSync = now;
+          setBassEnergy(engine.getBassEnergy());
+        }
+
+        if (micActive && micRef.current && now - lastPitchSync > 50) {
+          lastPitchSync = now;
           const mPitch = micRef.current.readPitch();
-          const rPitch = micRef.current.readReferencePitch(
-            audioRef.current.getVocalRefAnalyser()
-          );
-          const isLyricNow =
-            activeLineIndex >= 0 &&
-            lyricLines[activeLineIndex] &&
-            effectiveTime <= lyricLines[activeLineIndex].endTime + 0.4;
+          const rPitch = micRef.current.readReferencePitch(engine.getVocalRefAnalyser());
+          const curIdx = activeLineIndexRef.current;
+          const curLine = curIdx >= 0 ? lyricLinesRef.current[curIdx] : undefined;
+          const isLyricNow = Boolean(curLine && effTime <= curLine.endTime + 0.4);
 
-          const stats = scorerRef.current.step(mPitch, rPitch, Boolean(isLyricNow));
+          const stats = scorerRef.current.step(mPitch, rPitch, isLyricNow);
           setMicPitch(mPitch);
           setRefPitch(rPitch);
           setScoreStats({
@@ -463,12 +483,15 @@ export function App() {
             feedback: stats.feedback,
           });
         }
+      } else {
+        setBassEnergy(0);
       }
+
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [activeLineIndex, effectiveTime, lyricLines, micActive, playing]);
+  }, [playing, micActive]);
 
   // IPC listeners (progress, party state, remote commands)
   useEffect(() => {
@@ -780,6 +803,8 @@ export function App() {
                   effectiveTime={effectiveTime}
                   offsetSec={lyricOffsetSec}
                   fontScale={lyricFontScale}
+                  playing={playing}
+                  getPreciseTime={getPreciseTime}
                   loadingStatus={loadingStatus}
                   onSeek={(t) => audioRef.current?.seek(t)}
                   onAdjustOffset={(delta) => {

@@ -2,6 +2,7 @@ import { LyricLine, LyricWord } from '../types/karaoke';
 
 const LINE_TIME_REGEX = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
 const WORD_TIME_REGEX = /<(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?>/g;
+const OFFSET_TAG_REGEX = /^\[offset:\s*([+-]?\d+)\s*\]$/i;
 
 function parseTimestamp(minStr: string, secStr: string, msStr?: string): number {
   const min = parseInt(minStr, 10) || 0;
@@ -15,11 +16,38 @@ function parseTimestamp(minStr: string, secStr: string, msStr?: string): number 
   return min * 60 + sec + frac;
 }
 
+function estimateWordWeight(word: string): number {
+  const clean = word.replace(/[^\p{L}\p{N}]/gu, '');
+  const vowelGroups = (clean.match(/[aeiouáéíóúüàèìòùy]+/gi) || []).length;
+  const syllables = Math.max(1, vowelGroups);
+  const commaPause = /[,;:—–-]$/.test(word) ? 0.85 : 0;
+  const endPause = /[.!?…]$/.test(word) ? 1.1 : 0;
+  return Math.max(1.2, syllables * 1.15 + clean.length * 0.32 + commaPause + endPause);
+}
+
+function estimateNaturalLineEnd(
+  start: number,
+  nextTime: number,
+  cleanText: string,
+  hasWordTags: boolean
+): number {
+  if (hasWordTags) {
+    return Math.max(start + 0.5, Math.min(nextTime, start + 14));
+  }
+  const rawGap = Math.max(0.5, nextTime - start);
+  const words = cleanText.trim().split(/\s+/).filter(Boolean);
+  const charCount = cleanText.replace(/\s+/g, '').length;
+  const punctCount = (cleanText.match(/[,.;:!?—–]/g) || []).length;
+  const naturalMax = Math.max(2.4, Math.min(11, words.length * 0.55 + charCount * 0.085 + punctCount * 0.35));
+  const breathPad = rawGap > 1.4 ? Math.min(0.18, rawGap * 0.05) : 0;
+  return start + Math.max(0.5, Math.min(rawGap - breathPad, naturalMax));
+}
+
 function buildProportionalWords(text: string, start: number, end: number): LyricWord[] {
   const tokens = text.trim().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return [];
-  const totalDur = Math.max(0.4, end - start);
-  const weights = tokens.map((w) => Math.max(1.5, w.length + 0.8));
+  const totalDur = Math.max(0.35, end - start);
+  const weights = tokens.map(estimateWordWeight);
   const sumW = weights.reduce((a, b) => a + b, 0);
 
   let cursor = start;
@@ -36,7 +64,12 @@ function buildProportionalWords(text: string, start: number, end: number): Lyric
   });
 }
 
-function parseEnhancedWords(rawLine: string, lineStart: number, lineEnd: number): LyricWord[] {
+function parseEnhancedWords(
+  rawLine: string,
+  lineStart: number,
+  lineEnd: number,
+  lrcOffsetSec = 0
+): LyricWord[] {
   const matches = [...rawLine.matchAll(WORD_TIME_REGEX)];
   if (matches.length === 0) {
     return buildProportionalWords(rawLine, lineStart, lineEnd);
@@ -45,13 +78,13 @@ function parseEnhancedWords(rawLine: string, lineStart: number, lineEnd: number)
   const words: LyricWord[] = [];
   for (let i = 0; i < matches.length; i++) {
     const m = matches[i];
-    const t = parseTimestamp(m[1], m[2], m[3]);
+    const t = Math.max(0, parseTimestamp(m[1], m[2], m[3]) - lrcOffsetSec);
     const startIdx = (m.index ?? 0) + m[0].length;
     const endIdx = i + 1 < matches.length ? matches[i + 1].index ?? rawLine.length : rawLine.length;
     const chunk = rawLine.slice(startIdx, endIdx).trim();
     const nextTime =
       i + 1 < matches.length
-        ? parseTimestamp(matches[i + 1][1], matches[i + 1][2], matches[i + 1][3])
+        ? Math.max(0, parseTimestamp(matches[i + 1][1], matches[i + 1][2], matches[i + 1][3]) - lrcOffsetSec)
         : lineEnd;
 
     if (chunk) {
@@ -74,8 +107,18 @@ export function parseLyrics(
 ): { lines: LyricLine[]; isSynced: boolean } {
   if (syncedLyrics && syncedLyrics.trim()) {
     const rawEntries: Array<{ time: number; rawText: string }> = [];
+    let lrcOffsetMs = 0;
 
-    for (const rawLine of syncedLyrics.split(/\r?\n/)) {
+    const rawLines = syncedLyrics.split(/\r?\n/);
+    for (const rawLine of rawLines) {
+      const offsetMatch = rawLine.trim().match(OFFSET_TAG_REGEX);
+      if (offsetMatch) {
+        lrcOffsetMs = parseInt(offsetMatch[1], 10) || 0;
+      }
+    }
+    const lrcOffsetSec = lrcOffsetMs / 1000;
+
+    for (const rawLine of rawLines) {
       const line = rawLine.trim();
       if (!line) continue;
       // Skip LRC metadata tags like [ar:...], [ti:...], [offset:...]
@@ -88,7 +131,7 @@ export function parseLyrics(
       if (!textWithoutLineTags) continue;
 
       for (const tag of timeTags) {
-        const time = parseTimestamp(tag[1], tag[2], tag[3]);
+        const time = Math.max(0, parseTimestamp(tag[1], tag[2], tag[3]) - lrcOffsetSec);
         rawEntries.push({ time, rawText: textWithoutLineTags });
       }
     }
@@ -101,9 +144,10 @@ export function parseLyrics(
           i + 1 < rawEntries.length
             ? rawEntries[i + 1].time
             : Math.max(entry.time + 4.5, trackDuration || entry.time + 5);
-        const endTime = Math.max(entry.time + 0.6, Math.min(nextTime, entry.time + 12));
         const cleanText = entry.rawText.replace(WORD_TIME_REGEX, '').replace(/\s{2,}/g, ' ').trim();
-        const words = parseEnhancedWords(entry.rawText, entry.time, endTime);
+        const hasWordTags = /<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>/.test(entry.rawText);
+        const endTime = estimateNaturalLineEnd(entry.time, nextTime, cleanText, hasWordTags);
+        const words = parseEnhancedWords(entry.rawText, entry.time, endTime, lrcOffsetSec);
 
         return {
           index: i,
@@ -150,7 +194,7 @@ export function findActiveLineIndex(lines: LyricLine[], currentTimeSec: number):
   if (lines.length === 0) return -1;
   let active = -1;
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].time <= currentTimeSec + 0.08) {
+    if (lines[i].time <= currentTimeSec + 0.05) {
       active = i;
     } else {
       break;
