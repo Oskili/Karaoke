@@ -1,0 +1,83 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Frameless window drag regions */
+.app-drag {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Smooth Apple Music Sing orb animations */
+@keyframes floatOrb1 {
+  0%, 100% { transform: translate(0%, 0%) scale(1); }
+  33% { transform: translate(8%, -6%) scale(1.08); }
+  66% { transform: translate(-6%, 8%) scale(0.95); }
+}
+
+@keyframes floatOrb2 {
+  0%, 100% { transform: translate(0%, 0%) scale(1.04); }
+  33% { transform: translate(-9%, 6%) scale(0.96); }
+  66% { transform: translate(7%, -7%) scale(1.1); }
+}
+
+@keyframes floatOrb3 {
+  0%, 100% { transform: translate(0%, 0%) scale(0.98); }
+  50% { transform: translate(-6%, -9%) scale(1.09); }
+}
+
+.orb-1 { animation: floatOrb1 22s ease-in-out infinite; }
+.orb-2 { animation: floatOrb2 26s ease-in-out infinite; }
+.orb-3 { animation: floatOrb3 19s ease-in-out infinite; }
+
+/* Custom glossy range sliders */
+input[type='range'].sing-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.18);
+  height: 5px;
+  border-radius: 9999px;
+  outline: none;
+}
+
+input[type='range'].sing-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+input[type='range'].sing-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}

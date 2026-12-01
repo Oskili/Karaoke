@@ -1,0 +1,36 @@
+appId: com.aurasing.karaoke
+productName: AuraSing
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+asarUnpack:
+  - "**/ffmpeg-static/**"
+extraResources:
+  - from: resources/bin/yt-dlp.exe
+    to: bin/yt-dlp.exe
+  - from: scripts/separate_vocals.py
+    to: scripts/separate_vocals.py
+  - from: electron/remote/index.html
+    to: remote/index.html
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: AuraSing
+  artifactName: "AuraSing-Setup-${version}.${ext}"
+publish:
+  provider: github
+  owner: Oskili
+  repo: Karaoke
