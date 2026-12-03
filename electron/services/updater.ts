@@ -14,6 +14,33 @@ function emitStatus(evt: UpdateStatusEvent) {
   statusCallback?.(evt);
 }
 
+function formatUpdaterError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  const lower = raw.toLowerCase();
+
+  if (lower.includes('404') && (lower.includes('releases.atom') || lower.includes('releases/latest'))) {
+    return 'No se encontró el repositorio o está en Privado (404). Asegúrate de que el repositorio sea público y tenga un Release publicado.';
+  }
+  if (lower.includes('404') && lower.includes('latest.yml')) {
+    return 'Falta el archivo latest.yml en el último Release de GitHub (404).';
+  }
+  if (lower.includes('404') && lower.includes('.exe')) {
+    return 'No se encontró el instalador (.exe) en el Release de GitHub (404). Verifica que el archivo exacto esté adjunto en el Release.';
+  }
+  if (lower.includes('err_internet_disconnected') || lower.includes('enotfound') || lower.includes('etimedout')) {
+    return 'Sin conexión a internet o GitHub no respondió. Inténtalo de nuevo en unos segundos.';
+  }
+
+  // Strip raw HTTP header dumps / stack lines and clamp length
+  const firstLine = raw
+    .split(/\r?\n/)[0]
+    .replace(/Headers:\s*\{.*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!firstLine) return 'Error al buscar o descargar actualizaciones.';
+  return firstLine.length > 180 ? `${firstLine.slice(0, 177)}...` : firstLine;
+}
+
 export async function getYtDlpInfo(): Promise<YtDlpInfo> {
   const binPath = getYtDlpPath();
   const userCopy = getWritableYtDlpPath();
@@ -154,7 +181,7 @@ export function initAppUpdater(onStatus: (evt: UpdateStatusEvent) => void) {
   autoUpdater.on('error', (err) => {
     emitStatus({
       status: 'error',
-      message: err?.message || 'Error al buscar actualizaciones.',
+      message: formatUpdaterError(err),
     });
   });
 }
@@ -219,7 +246,7 @@ export async function checkForAppUpdate(feedInput?: string): Promise<UpdateStatu
   } catch (err) {
     const evt: UpdateStatusEvent = {
       status: 'error',
-      message: (err as Error).message || 'No se pudo consultar actualizaciones.',
+      message: formatUpdaterError(err),
     };
     emitStatus(evt);
     return evt;
@@ -227,7 +254,14 @@ export async function checkForAppUpdate(feedInput?: string): Promise<UpdateStatu
 }
 
 export async function downloadAppUpdate() {
-  await autoUpdater.downloadUpdate();
+  try {
+    await autoUpdater.downloadUpdate();
+  } catch (err) {
+    emitStatus({
+      status: 'error',
+      message: formatUpdaterError(err),
+    });
+  }
 }
 
 export function installAppUpdate() {

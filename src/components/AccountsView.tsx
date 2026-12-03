@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   Check,
   Copy,
@@ -210,350 +211,371 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
   };
 
   return (
-    <div className="mx-auto flex h-full max-w-6xl flex-col overflow-hidden px-6 py-5">
+    <div className="mx-auto flex h-full w-full max-w-6xl flex-col overflow-hidden px-8 py-6">
       {/* Header */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-white">
-            Mis Cuentas y Playlists
-          </h2>
-          <p className="mt-0.5 text-xs text-white/60">
+          <h2 className="font-serif text-4xl italic tracking-tight text-white">Cuentas y Listas</h2>
+          <p className="mt-1 text-xs text-white/50">
             Vincula Spotify o YouTube, o pega cualquier enlace de playlist para cantar tus canciones guardadas.
           </p>
         </div>
         <button
           onClick={loadAllPlaylists}
           disabled={loadingPlaylists}
-          className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/15"
+          className="flex items-center gap-1.5 text-xs font-semibold text-white/65 transition hover:text-white disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loadingPlaylists ? 'animate-spin' : ''}`} />
           Actualizar listas
         </button>
       </div>
 
-      {/* Account Cards */}
-      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-        {/* Spotify Card */}
-        <div className="rounded-2xl border border-white/12 bg-white/[0.06] p-4 backdrop-blur-xl">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400">
-                <Disc3 className="h-5 w-5" />
+      {/* Flat Connection Strip (hairline separated, zero card boxes) */}
+      <div className="grid grid-cols-1 gap-4 border-y border-white/[0.08] py-3.5 md:grid-cols-2 md:gap-0 md:divide-x md:divide-white/[0.08]">
+        {/* Spotify */}
+        <div className="flex items-center justify-between gap-3 md:pr-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Disc3
+              className={`h-5 w-5 shrink-0 ${
+                accounts?.spotify.connected ? 'text-emerald-400' : 'text-white/55'
+              }`}
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-white">Spotify</span>
+                {accounts?.spotify.connected && (
+                  <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    Conectado
+                  </span>
+                )}
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-white">Spotify</span>
-                  {accounts?.spotify.connected && (
-                    <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                      Conectado
-                    </span>
-                  )}
-                </div>
-                <div className="truncate text-xs text-white/60">
-                  {accounts?.spotify.connected
-                    ? accounts.spotify.displayName || 'Cuenta vinculada'
-                    : 'Tus Me gusta y playlists privadas'}
-                </div>
+              <div className="truncate text-xs text-white/45">
+                {accounts?.spotify.connected
+                  ? accounts.spotify.displayName || 'Cuenta vinculada'
+                  : 'Tus Me gusta y playlists privadas'}
               </div>
             </div>
-
-            {accounts?.spotify.connected ? (
-              <button
-                onClick={async () => {
-                  const next = await window.aurasing.disconnectSpotify();
-                  onAccountsChanged(next);
-                  onToast('Cuenta de Spotify desvinculada');
-                }}
-                className="flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/80 hover:bg-red-500/20 hover:text-red-200"
-              >
-                <Unlink className="h-3.5 w-3.5" />
-                Desconectar
-              </button>
-            ) : (
-              <button
-                onClick={() => setSetupPanel(setupPanel === 'spotify' ? null : 'spotify')}
-                className="rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-black transition hover:bg-emerald-400"
-              >
-                {setupPanel === 'spotify' ? 'Ocultar guía' : 'Vincular cuenta'}
-              </button>
-            )}
           </div>
 
-          {setupPanel === 'spotify' && !accounts?.spotify.connected && accounts && (
-            <div className="mt-3 space-y-2.5 border-t border-white/10 pt-3 text-xs">
-              <div className="text-white/75">
-                1. Crea una app gratuita en{' '}
-                <button
-                  onClick={() =>
-                    window.aurasing.openExternal('https://developer.spotify.com/dashboard')
-                  }
-                  className="inline-flex items-center gap-1 font-bold text-emerald-300 underline"
-                >
-                  Spotify Developer Dashboard <ExternalLink className="h-3 w-3" />
-                </button>{' '}
-                y agrega esta Redirect URI:
-              </div>
-              <div className="flex items-center gap-2 rounded-xl bg-black/45 px-3 py-2">
-                <code className="flex-1 truncate font-mono text-[11px] text-emerald-200">
-                  {accounts.spotify.redirectUri}
-                </code>
-                <button
-                  onClick={() => copyRedirect(accounts.spotify.redirectUri)}
-                  className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold hover:bg-white/20"
-                >
-                  {copiedUri === accounts.spotify.redirectUri ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                  Copiar
-                </button>
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={spClientId}
-                  onChange={(e) => setSpClientId(e.target.value)}
-                  placeholder="Pega tu Spotify Client ID..."
-                  className="flex-1 rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-xs text-white outline-none"
-                />
-                <button
-                  onClick={async () => {
-                    try {
-                      await window.aurasing.startSpotifyAuth(spClientId);
-                      onToast('Se abrió el navegador para autorizar Spotify');
-                    } catch (err) {
-                      onToast((err as Error).message);
-                    }
-                  }}
-                  className="rounded-xl bg-emerald-500 px-4 py-2 font-bold text-black hover:bg-emerald-400"
-                >
-                  Autorizar
-                </button>
-              </div>
-            </div>
+          {accounts?.spotify.connected ? (
+            <button
+              onClick={async () => {
+                const next = await window.aurasing.disconnectSpotify();
+                onAccountsChanged(next);
+                onToast('Cuenta de Spotify desvinculada');
+              }}
+              className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-white/55 transition hover:text-rose-300"
+            >
+              <Unlink className="h-3.5 w-3.5" />
+              Desconectar
+            </button>
+          ) : (
+            <button
+              onClick={() => setSetupPanel(setupPanel === 'spotify' ? null : 'spotify')}
+              className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                setupPanel === 'spotify'
+                  ? 'border border-white/25 text-white'
+                  : 'bg-white text-black hover:scale-105'
+              }`}
+            >
+              {setupPanel === 'spotify' ? 'Ocultar guía' : 'Vincular'}
+            </button>
           )}
         </div>
 
-        {/* YouTube Card */}
-        <div className="rounded-2xl border border-white/12 bg-white/[0.06] p-4 backdrop-blur-xl">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/20 text-red-400">
-                <Youtube className="h-5 w-5" />
+        {/* YouTube */}
+        <div className="flex items-center justify-between gap-3 md:pl-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Youtube
+              className={`h-5 w-5 shrink-0 ${
+                accounts?.youtube.connected ? 'text-rose-400' : 'text-white/55'
+              }`}
+            />
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-semibold text-white">YouTube / YT Music</span>
+                {accounts?.youtube.connected && (
+                  <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-400">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                    Conectado
+                  </span>
+                )}
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-bold text-white">YouTube / YT Music</span>
-                  {accounts?.youtube.connected && (
-                    <span className="rounded-full bg-red-500/20 px-2 py-0.5 text-[10px] font-bold text-red-300">
-                      Conectado
-                    </span>
-                  )}
-                </div>
-                <div className="truncate text-xs text-white/60">
-                  {accounts?.youtube.connected
-                    ? accounts.youtube.displayName || 'Cuenta vinculada'
-                    : 'Tus listas guardadas y videos que te gustan'}
-                </div>
+              <div className="truncate text-xs text-white/45">
+                {accounts?.youtube.connected
+                  ? accounts.youtube.displayName || 'Cuenta vinculada'
+                  : 'Tus listas guardadas y videos que te gustan'}
               </div>
             </div>
-
-            {accounts?.youtube.connected ? (
-              <button
-                onClick={async () => {
-                  const next = await window.aurasing.disconnectYouTube();
-                  onAccountsChanged(next);
-                  onToast('Cuenta de YouTube desvinculada');
-                }}
-                className="flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white/80 hover:bg-red-500/20 hover:text-red-200"
-              >
-                <Unlink className="h-3.5 w-3.5" />
-                Desconectar
-              </button>
-            ) : (
-              <button
-                onClick={() => setSetupPanel(setupPanel === 'youtube' ? null : 'youtube')}
-                className="rounded-xl bg-red-500 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-red-400"
-              >
-                {setupPanel === 'youtube' ? 'Ocultar guía' : 'Vincular cuenta'}
-              </button>
-            )}
           </div>
 
-          {setupPanel === 'youtube' && !accounts?.youtube.connected && accounts && (
-            <div className="mt-3 space-y-2.5 border-t border-white/10 pt-3 text-xs">
-              <div className="text-white/75">
-                1. Crea credenciales OAuth (App web) en{' '}
-                <button
-                  onClick={() =>
-                    window.aurasing.openExternal('https://console.cloud.google.com/apis/credentials')
-                  }
-                  className="inline-flex items-center gap-1 font-bold text-red-300 underline"
-                >
-                  Google Cloud Console <ExternalLink className="h-3 w-3" />
-                </button>{' '}
-                con YouTube Data API v3 y esta Redirect URI:
-              </div>
-              <div className="flex items-center gap-2 rounded-xl bg-black/45 px-3 py-2">
-                <code className="flex-1 truncate font-mono text-[11px] text-red-200">
-                  {accounts.youtube.redirectUri}
-                </code>
-                <button
-                  onClick={() => copyRedirect(accounts.youtube.redirectUri)}
-                  className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold hover:bg-white/20"
-                >
-                  {copiedUri === accounts.youtube.redirectUri ? (
-                    <Check className="h-3 w-3 text-emerald-400" />
-                  ) : (
-                    <Copy className="h-3 w-3" />
-                  )}
-                  Copiar
-                </button>
-              </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <input
-                  type="text"
-                  value={ytClientId}
-                  onChange={(e) => setYtClientId(e.target.value)}
-                  placeholder="Google Client ID..."
-                  className="rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-xs text-white outline-none"
-                />
-                <input
-                  type="password"
-                  value={ytClientSecret}
-                  onChange={(e) => setYtClientSecret(e.target.value)}
-                  placeholder="Client Secret (si es App web)..."
-                  className="rounded-xl border border-white/15 bg-black/45 px-3 py-2 text-xs text-white outline-none"
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 text-[11px] text-white/60">
-                  <span>O importar Me Gusta de navegador:</span>
-                  {(['firefox', 'edge', 'chrome'] as const).map((b) => (
-                    <button
-                      key={b}
-                      disabled={Boolean(importingBrowser)}
-                      onClick={() => handleImportBrowserLikes(b)}
-                      className="rounded-lg bg-white/10 px-2 py-1 font-semibold capitalize text-white hover:bg-white/20"
-                    >
-                      {importingBrowser === b ? '...' : b}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  onClick={async () => {
-                    try {
-                      await window.aurasing.startYouTubeAuth(ytClientId, ytClientSecret);
-                      onToast('Se abrió el navegador para autorizar YouTube');
-                    } catch (err) {
-                      onToast((err as Error).message);
-                    }
-                  }}
-                  className="rounded-xl bg-red-500 px-4 py-2 font-bold text-white hover:bg-red-400"
-                >
-                  Autorizar
-                </button>
-              </div>
-            </div>
+          {accounts?.youtube.connected ? (
+            <button
+              onClick={async () => {
+                const next = await window.aurasing.disconnectYouTube();
+                onAccountsChanged(next);
+                onToast('Cuenta de YouTube desvinculada');
+              }}
+              className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-white/55 transition hover:text-rose-300"
+            >
+              <Unlink className="h-3.5 w-3.5" />
+              Desconectar
+            </button>
+          ) : (
+            <button
+              onClick={() => setSetupPanel(setupPanel === 'youtube' ? null : 'youtube')}
+              className={`shrink-0 rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                setupPanel === 'youtube'
+                  ? 'border border-white/25 text-white'
+                  : 'bg-white text-black hover:scale-105'
+              }`}
+            >
+              {setupPanel === 'youtube' ? 'Ocultar guía' : 'Vincular'}
+            </button>
           )}
         </div>
       </div>
 
-      {/* Instant Playlist URL Importer */}
+      {/* Inline Flat OAuth Disclosure Band */}
+      {setupPanel === 'spotify' && !accounts?.spotify.connected && accounts && (
+        <div className="space-y-3 border-b border-white/[0.08] py-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-white/70">
+            <span>
+              1. Crea una app gratuita en{' '}
+              <button
+                onClick={() =>
+                  window.aurasing.openExternal('https://developer.spotify.com/dashboard')
+                }
+                className="inline-flex items-center gap-1 font-semibold text-white underline"
+              >
+                Spotify Developer Dashboard <ExternalLink className="h-3 w-3" />
+              </button>{' '}
+              y agrega esta Redirect URI:
+            </span>
+            <div className="flex items-center gap-2 font-mono text-[11px] text-white/80">
+              <code className="truncate">{accounts.spotify.redirectUri}</code>
+              <button
+                onClick={() => copyRedirect(accounts.spotify.redirectUri)}
+                className="flex items-center gap-1 text-white/60 transition hover:text-white"
+              >
+                {copiedUri === accounts.spotify.redirectUri ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                Copiar
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <input
+              type="text"
+              value={spClientId}
+              onChange={(e) => setSpClientId(e.target.value)}
+              placeholder="Pega tu Spotify Client ID..."
+              className="flex-1 border-b border-white/15 bg-transparent py-1.5 text-xs text-white placeholder-white/35 outline-none focus:border-white"
+            />
+            <button
+              onClick={async () => {
+                try {
+                  await window.aurasing.startSpotifyAuth(spClientId);
+                  onToast('Se abrió el navegador para autorizar Spotify');
+                } catch (err) {
+                  onToast((err as Error).message);
+                }
+              }}
+              className="rounded-full bg-white px-4 py-1.5 text-xs font-bold text-black transition hover:scale-105"
+            >
+              Autorizar Spotify
+            </button>
+          </div>
+        </div>
+      )}
+
+      {setupPanel === 'youtube' && !accounts?.youtube.connected && accounts && (
+        <div className="space-y-3 border-b border-white/[0.08] py-4 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-white/70">
+            <span>
+              1. Crea credenciales OAuth (App web) en{' '}
+              <button
+                onClick={() =>
+                  window.aurasing.openExternal('https://console.cloud.google.com/apis/credentials')
+                }
+                className="inline-flex items-center gap-1 font-semibold text-white underline"
+              >
+                Google Cloud Console <ExternalLink className="h-3 w-3" />
+              </button>{' '}
+              con YouTube Data API v3 y esta Redirect URI:
+            </span>
+            <div className="flex items-center gap-2 font-mono text-[11px] text-white/80">
+              <code className="truncate">{accounts.youtube.redirectUri}</code>
+              <button
+                onClick={() => copyRedirect(accounts.youtube.redirectUri)}
+                className="flex items-center gap-1 text-white/60 transition hover:text-white"
+              >
+                {copiedUri === accounts.youtube.redirectUri ? (
+                  <Check className="h-3 w-3 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3 w-3" />
+                )}
+                Copiar
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <input
+              type="text"
+              value={ytClientId}
+              onChange={(e) => setYtClientId(e.target.value)}
+              placeholder="Google Client ID..."
+              className="border-b border-white/15 bg-transparent py-1.5 text-xs text-white placeholder-white/35 outline-none focus:border-white"
+            />
+            <input
+              type="password"
+              value={ytClientSecret}
+              onChange={(e) => setYtClientSecret(e.target.value)}
+              placeholder="Client Secret (si es App web)..."
+              className="border-b border-white/15 bg-transparent py-1.5 text-xs text-white placeholder-white/35 outline-none focus:border-white"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="flex items-center gap-3 text-[11px] text-white/50">
+              <span>O importar Me gusta del navegador:</span>
+              {(['firefox', 'edge', 'chrome'] as const).map((b) => (
+                <button
+                  key={b}
+                  disabled={Boolean(importingBrowser)}
+                  onClick={() => handleImportBrowserLikes(b)}
+                  className="border-b border-white/20 capitalize text-white/80 transition hover:border-white hover:text-white"
+                >
+                  {importingBrowser === b ? '...' : b}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={async () => {
+                try {
+                  await window.aurasing.startYouTubeAuth(ytClientId, ytClientSecret);
+                  onToast('Se abrió el navegador para autorizar YouTube');
+                } catch (err) {
+                  onToast((err as Error).message);
+                }
+              }}
+              className="rounded-full bg-white px-4 py-1.5 text-xs font-bold text-black transition hover:scale-105"
+            >
+              Autorizar YouTube
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Flat URL Importer */}
       <form
         onSubmit={handleImportUrl}
-        className="mb-4 flex flex-col gap-2 rounded-2xl border border-white/12 bg-black/35 p-3 backdrop-blur-xl sm:flex-row sm:items-center"
+        className="flex flex-col gap-2 border-b border-white/[0.08] py-3 sm:flex-row sm:items-center"
       >
-        <div className="flex flex-1 items-center gap-2.5 px-1">
-          <Link2 className="h-4 w-4 shrink-0 text-[#fa2d6d]" />
+        <div className="flex flex-1 items-center gap-2.5">
+          <Link2 className="h-4 w-4 shrink-0 text-white/45" />
           <input
             type="text"
             value={importUrl}
             onChange={(e) => setImportUrl(e.target.value)}
             placeholder="Importador rápido (sin login): pega enlace de playlist de Spotify, YouTube o YT Music..."
-            className="w-full bg-transparent text-xs text-white placeholder-white/45 outline-none"
+            className="w-full bg-transparent text-xs text-white placeholder-white/35 outline-none"
           />
         </div>
         <button
           type="submit"
           disabled={importing}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#fa2d6d] to-[#7c3aed] px-4 py-2 text-xs font-bold text-white transition hover:scale-[1.02] disabled:opacity-60"
+          className="flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-bold text-black transition hover:scale-105 disabled:opacity-50"
         >
-          {importing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
-          Importar playlist
+          {importing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Plus className="h-3.5 w-3.5" />
+          )}
+          Importar
         </button>
       </form>
 
-      {/* Two-Column Explorer */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
-        {/* Left: Playlists */}
-        <div className="flex min-h-0 flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:col-span-4">
-          <div className="mb-2.5 flex flex-wrap gap-1">
+      {/* Open Split-Pane Explorer (divided strictly by hairline) */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 pt-4 lg:grid-cols-12">
+        {/* Left Pane: Playlists */}
+        <div className="flex min-h-0 flex-col lg:col-span-4 lg:border-r lg:border-white/[0.07] lg:pr-5">
+          <div className="mb-3 flex items-center gap-4 border-b border-white/[0.07]">
             {[
               { id: 'all', label: 'Todas' },
               { id: 'spotify', label: 'Spotify' },
               { id: 'youtube', label: 'YouTube' },
               { id: 'imported', label: 'Importadas' },
-            ].map((f) => (
-              <button
-                key={f.id}
-                onClick={() => setProviderFilter(f.id as typeof providerFilter)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
-                  providerFilter === f.id
-                    ? 'bg-white text-black'
-                    : 'bg-white/5 text-white/65 hover:text-white'
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+            ].map((f) => {
+              const active = providerFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  onClick={() => setProviderFilter(f.id as typeof providerFilter)}
+                  className={`relative pb-2 text-[11px] font-semibold transition ${
+                    active ? 'text-white' : 'text-white/45 hover:text-white/80'
+                  }`}
+                >
+                  {f.label}
+                  {active && (
+                    <motion.span
+                      layoutId="accounts-provider-underline"
+                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      className="absolute inset-x-0 bottom-0 h-[2px] bg-white"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          <div className="flex-1 space-y-1.5 overflow-y-auto pr-1">
+          <div className="flex-1 space-y-1 overflow-y-auto pr-1">
             {filteredPlaylists.length === 0 ? (
-              <div className="py-12 text-center text-xs text-white/45">
+              <div className="py-12 text-center text-xs text-white/40">
                 Conecta Spotify/YouTube arriba o pega un enlace de playlist para empezar.
               </div>
             ) : (
               filteredPlaylists.map((pl) => {
-                const active = selectedPlaylist?.id === pl.id && selectedPlaylist?.provider === pl.provider;
+                const active =
+                  selectedPlaylist?.id === pl.id && selectedPlaylist?.provider === pl.provider;
                 return (
                   <div
                     key={`${pl.provider}-${pl.id}`}
                     onClick={() => setSelectedPlaylist(pl)}
-                    className={`group flex cursor-pointer items-center gap-2.5 rounded-xl p-2 transition ${
-                      active ? 'bg-white/15' : 'hover:bg-white/8'
+                    className={`group flex cursor-pointer items-center gap-2.5 border-l-2 py-2 pl-3 pr-1 transition ${
+                      active
+                        ? 'border-white text-white'
+                        : 'border-transparent text-white/55 hover:text-white'
                     }`}
                   >
                     {pl.isLikedCollection ? (
-                      <div
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
-                          pl.provider === 'spotify'
-                            ? 'bg-gradient-to-br from-emerald-500 to-teal-700'
-                            : 'bg-gradient-to-br from-red-500 to-pink-600'
-                        }`}
-                      >
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/[0.08]">
                         <Heart className="h-4 w-4 fill-white text-white" />
                       </div>
                     ) : pl.thumbnail ? (
                       <img
                         src={pl.thumbnail}
                         alt=""
-                        className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                        className="h-9 w-9 shrink-0 rounded-md object-cover"
                       />
                     ) : (
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/10">
-                        <Music className="h-4 w-4 text-white/60" />
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/[0.06]">
+                        <Music className="h-4 w-4 text-white/50" />
                       </div>
                     )}
 
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-bold text-white">{pl.name}</div>
-                      <div className="flex items-center gap-1.5 text-[10px] text-white/55">
+                      <div className="truncate text-xs font-semibold">{pl.name}</div>
+                      <div className="flex items-center gap-1.5 text-[10px] text-white/45">
                         <span
                           className={
-                            pl.provider === 'spotify' ? 'text-emerald-300' : 'text-red-300'
+                            pl.provider === 'spotify' ? 'text-emerald-400' : 'text-rose-400'
                           }
                         >
                           {pl.provider === 'spotify' ? 'Spotify' : 'YouTube'}
@@ -570,7 +592,7 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                           loadAllPlaylists();
                         }}
                         title="Eliminar playlist importada"
-                        className="rounded-lg p-1 text-white/35 opacity-0 transition hover:bg-red-500/20 hover:text-red-300 group-hover:opacity-100"
+                        className="p-1 text-white/30 opacity-0 transition hover:text-rose-300 group-hover:opacity-100"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -582,48 +604,48 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
           </div>
         </div>
 
-        {/* Right: Tracks */}
-        <div className="flex min-h-0 flex-col rounded-2xl border border-white/10 bg-white/[0.04] p-4 lg:col-span-8">
+        {/* Right Pane: Tracks */}
+        <div className="flex min-h-0 flex-col pt-4 lg:col-span-8 lg:pl-6 lg:pt-0">
           {!selectedPlaylist ? (
-            <div className="flex flex-1 flex-col items-center justify-center text-center text-white/45">
-              <Disc3 className="mb-2 h-10 w-10 opacity-40" />
-              <p className="text-sm font-semibold text-white/70">Selecciona una playlist</p>
+            <div className="flex flex-1 flex-col items-center justify-center text-center text-white/40">
+              <Disc3 className="mb-2 h-9 w-9 opacity-35" />
+              <p className="font-serif text-2xl italic text-white/70">Selecciona una playlist</p>
               <p className="mt-1 text-xs">
                 Aquí verás todas las canciones listas para cantar o añadir a la cola.
               </p>
             </div>
           ) : (
             <>
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
                 <div className="min-w-0">
-                  <h3 className="truncate text-base font-extrabold text-white">
-                    {selectedPlaylist.name}
-                  </h3>
-                  <p className="text-[11px] text-white/55">
+                  <h3 className="truncate text-lg font-bold text-white">{selectedPlaylist.name}</h3>
+                  <p className="font-mono text-[11px] text-white/45">
                     {tracks.length} canciones cargadas
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {/* Original vs Karaoke switch for Spotify / resolved tracks */}
-                  <div className="inline-flex rounded-full border border-white/12 bg-black/40 p-0.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-5">
+                  {/* Underline Original vs Karaoke Switch */}
+                  <div className="flex items-center gap-3 text-xs">
                     <button
                       onClick={() => setPreferKaraoke(false)}
-                      className={`rounded-full px-2.5 py-1 font-bold ${
-                        !preferKaraoke ? 'bg-white text-black' : 'text-white/65'
+                      className={`border-b-2 pb-0.5 font-semibold transition ${
+                        !preferKaraoke
+                          ? 'border-white text-white'
+                          : 'border-transparent text-white/45 hover:text-white'
                       }`}
                     >
                       Original
                     </button>
                     <button
                       onClick={() => setPreferKaraoke(true)}
-                      className={`flex items-center gap-1 rounded-full px-2.5 py-1 font-bold ${
+                      className={`flex items-center gap-1 border-b-2 pb-0.5 font-semibold transition ${
                         preferKaraoke
-                          ? 'bg-gradient-to-r from-[#fa2d6d] to-[#7c3aed] text-white'
-                          : 'text-white/65'
+                          ? 'border-white text-white'
+                          : 'border-transparent text-white/45 hover:text-white'
                       }`}
                     >
-                      <Sparkles className="h-2.5 w-2.5" />
+                      <Sparkles className="h-3 w-3" />
                       Karaoke
                     </button>
                   </div>
@@ -631,52 +653,57 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                   {filteredTracks.length > 0 && (
                     <button
                       onClick={() => onAddTracksToQueue(filteredTracks, preferKaraoke)}
-                      className="flex items-center gap-1.5 rounded-xl bg-white/12 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+                      className="flex items-center gap-1.5 text-xs font-semibold text-white/75 transition hover:text-white"
                     >
                       <ListPlus className="h-3.5 w-3.5" />
-                      Añadir todo a cola
+                      Añadir todo
                     </button>
                   )}
                 </div>
               </div>
 
-              <div className="relative mb-3">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/40" />
+              {/* Flat Bottom-Bordered Track Filter */}
+              <div className="relative mb-2 border-b border-white/[0.08]">
+                <Search className="pointer-events-none absolute left-0 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/35" />
                 <input
                   type="text"
                   value={trackFilter}
                   onChange={(e) => setTrackFilter(e.target.value)}
                   placeholder="Filtrar canciones en esta lista..."
-                  className="w-full rounded-xl border border-white/10 bg-black/35 py-2 pl-9 pr-3 text-xs text-white placeholder-white/40 outline-none"
+                  className="w-full bg-transparent py-2 pl-6 pr-2 text-xs text-white placeholder-white/35 outline-none"
                 />
               </div>
 
               {loadingTracks ? (
                 <div className="flex flex-1 items-center justify-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-[#fa2d6d]" />
+                  <Loader2 className="h-7 w-7 animate-spin text-white/70" />
                 </div>
               ) : (
-                <div className="flex-1 space-y-2 overflow-y-auto pr-1">
-                  {filteredTracks.map((t) => (
+                <div className="flex-1 divide-y divide-white/[0.06] overflow-y-auto pr-1">
+                  {filteredTracks.map((t, idx) => (
                     <div
                       key={t.id}
-                      className="flex items-center gap-3 rounded-xl border border-white/8 bg-white/[0.04] p-2.5 transition hover:bg-white/[0.09]"
+                      className="flex items-center gap-3 px-1 py-2.5 transition hover:bg-white/[0.04]"
                     >
+                      <span className="w-6 shrink-0 font-mono text-[11px] tabular-nums text-white/30">
+                        {String(idx + 1).padStart(2, '0')}
+                      </span>
+
                       {t.thumbnail ? (
                         <img
                           src={t.thumbnail}
                           alt=""
-                          className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                          className="h-9 w-9 shrink-0 rounded-md object-cover"
                         />
                       ) : (
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white/10">
-                          <Music className="h-4 w-4 text-white/55" />
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white/[0.06]">
+                          <Music className="h-4 w-4 text-white/50" />
                         </div>
                       )}
 
                       <div className="min-w-0 flex-1">
-                        <div className="truncate text-xs font-bold text-white">{t.title}</div>
-                        <div className="truncate text-[11px] text-white/55">
+                        <div className="truncate text-xs font-semibold text-white">{t.title}</div>
+                        <div className="truncate text-[11px] text-white/45">
                           {t.artist}
                           {t.duration > 0 ? ` · ${formatTime(t.duration)}` : ''}
                         </div>
@@ -686,13 +713,13 @@ export const AccountsView: React.FC<AccountsViewProps> = ({
                         <button
                           onClick={() => onAddTracksToQueue([t], preferKaraoke)}
                           title="Agregar a la cola"
-                          className="rounded-lg bg-white/10 p-2 text-white/80 hover:bg-white/20"
+                          className="p-1.5 text-white/45 transition hover:text-white"
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>
                         <button
                           onClick={() => onPlayTrack(t, preferKaraoke)}
-                          className="flex items-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-black hover:scale-105"
+                          className="flex items-center gap-1 rounded-full bg-white px-3.5 py-1 text-[11px] font-bold text-black transition hover:scale-105"
                         >
                           <Play className="h-3 w-3 fill-current" />
                           Cantar

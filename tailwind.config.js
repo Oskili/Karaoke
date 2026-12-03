@@ -5,15 +5,14 @@ export default {
     extend: {
       fontFamily: {
         sans: [
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"SF Pro Display"',
+          '"Plus Jakarta Sans"',
           '"Segoe UI Variable Display"',
           '"Segoe UI"',
-          'Inter',
           'system-ui',
           'sans-serif',
         ],
+        serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+        mono: ['"JetBrains Mono"', 'Consolas', 'monospace'],
       },
       animation: {
         'pulse-slow': 'pulse 6s cubic-bezier(0.4, 0, 0.6, 1) infinite',

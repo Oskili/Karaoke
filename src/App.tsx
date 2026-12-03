@@ -1,5 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { PartyPopper, Sparkles, UploadCloud } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Sparkles, UploadCloud } from 'lucide-react';
+import { Toaster, toast } from 'sonner';
+import 'sonner/dist/styles.css';
 import { DEFAULT_PALETTE, extractPaletteFromImage, ColorPalette } from './audio/colorExtractor';
 import { KaraokeAudioEngine } from './audio/KaraokeAudioEngine';
 import { MicrophoneEngine, PitchReading, PitchScorer } from './audio/MicrophoneEngine';
@@ -16,6 +19,7 @@ import { ScorecardModal } from './components/ScorecardModal';
 import { SearchView } from './components/SearchView';
 import { SettingsModal } from './components/SettingsModal';
 import { NavTab, Sidebar } from './components/Sidebar';
+import { TooltipProvider } from './components/ui/Tooltip';
 import {
   ExternalTrack,
   LinkedAccountInfo,
@@ -103,7 +107,6 @@ export function App() {
 
   const [loadingStatus, setLoadingStatus] = useState<string | null>(null);
   const [aiProgress, setAiProgress] = useState<ProgressEvent | null>(null);
-  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const [queueOpen, setQueueOpen] = useState(false);
   const [partyModalOpen, setPartyModalOpen] = useState(false);
@@ -118,8 +121,7 @@ export function App() {
   const [ytDlpProgress, setYtDlpProgress] = useState<ProgressEvent | null>(null);
 
   const showToast = useCallback((msg: string) => {
-    setToastMsg(msg);
-    setTimeout(() => setToastMsg(null), 3000);
+    toast(msg);
   }, []);
 
   const refreshLibrary = useCallback(async () => {
@@ -736,329 +738,395 @@ export function App() {
     showToast(`"${track.title}" añadida a la cola`);
   };
 
+  const albumAccent = currentTrack ? palette[0] : '#ffffff';
+
   return (
-    <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragOver(true);
-      }}
-      onDragLeave={() => setDragOver(false)}
-      onDrop={handleDropFiles}
-      className="relative flex h-screen w-screen flex-col overflow-hidden text-white"
-    >
-      <FluidBackground
-        palette={palette}
-        bassEnergy={bassEnergy}
-        videoUrl={videoUrl}
-        showVideoBackground={showVideoBackground}
-        currentTime={currentTime}
-        playing={playing}
-        tempo={tempo}
-      />
+    <TooltipProvider delayDuration={250}>
+      <div
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={handleDropFiles}
+        style={{ '--album-accent': albumAccent } as React.CSSProperties}
+        className="relative flex h-screen w-screen flex-col overflow-hidden text-white"
+      >
+        <FluidBackground
+          palette={palette}
+          bassEnergy={bassEnergy}
+          videoUrl={videoUrl}
+          showVideoBackground={showVideoBackground}
+          currentTime={currentTime}
+          playing={playing}
+          tempo={tempo}
+          hasTrack={Boolean(currentTrack)}
+        />
 
-      {/* Frameless Window Titlebar Drag Strip */}
-      <div className="app-drag flex h-9 shrink-0 items-center justify-between px-4">
-        <div className="text-xs font-semibold text-white/50">
-          {currentTrack ? `${currentTrack.title} · ${currentTrack.artist}` : 'AuraSing Karaoke'}
+        {/* Frameless Window Titlebar Drag Strip */}
+        <div className="app-drag flex h-9 shrink-0 items-center justify-between border-b border-white/[0.05] px-5">
+          <div className="flex min-w-0 items-center gap-2 text-[11px] font-medium tracking-wider text-white/45">
+            <span className="font-semibold uppercase tracking-[0.22em] text-white/65">
+              AuraSing
+            </span>
+            {currentTrack && (
+              <>
+                <span className="text-white/25">/</span>
+                <span className="truncate tracking-normal text-white/55">
+                  {currentTrack.title} · {currentTrack.artist}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="w-32" />
         </div>
-        <div className="w-32" />
-      </div>
 
-      {/* Main Content Area */}
-      <div className="flex flex-1 overflow-hidden">
-        {!isFullscreen && (
-          <Sidebar
-            activeTab={activeTab}
-            queueCount={queue.length}
-            connectedGuests={partyState?.connectedClients ?? 0}
-            spotifyConnected={Boolean(accountsStatus?.spotify.connected)}
-            youtubeConnected={Boolean(accountsStatus?.youtube.connected)}
-            onSelectTab={setActiveTab}
-            onOpenLocalFile={handleOpenLocalFile}
-            onToggleQueue={() => setQueueOpen((v) => !v)}
-            onOpenPartyModal={() => setPartyModalOpen(true)}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-        )}
-
-        <main className="relative flex flex-1 flex-col overflow-hidden">
-          {activeTab === 'stage' && (
-            <>
-              <PitchOverlay
-                visible={showPitchOverlay && Boolean(currentTrack)}
-                micActive={micActive}
-                micPitch={micPitch}
-                refPitch={refPitch}
-                score={scoreStats.score}
-                combo={scoreStats.combo}
-                multiplier={scoreStats.multiplier}
-                feedback={scoreStats.feedback}
-              />
-              <div className="flex-1 overflow-hidden">
-                <LyricsStage
-                  track={currentTrack}
-                  lines={lyricLines}
-                  isSynced={isSyncedLyrics}
-                  activeIndex={activeLineIndex}
-                  effectiveTime={effectiveTime}
-                  offsetSec={lyricOffsetSec}
-                  fontScale={lyricFontScale}
-                  playing={playing}
-                  getPreciseTime={getPreciseTime}
-                  loadingStatus={loadingStatus}
-                  onSeek={(t) => audioRef.current?.seek(t)}
-                  onAdjustOffset={(delta) => {
-                    const next = Number((lyricOffsetSec + delta).toFixed(1));
-                    setLyricOffsetSec(next);
-                    if (currentTrack) {
-                      window.aurasing.updateTrack(currentTrack.id, { lyricOffsetSec: next });
-                    }
-                  }}
-                  onAdjustFontScale={(delta) => {
-                    const next = Math.max(
-                      0.75,
-                      Math.min(1.35, Number((lyricFontScale + delta).toFixed(2)))
-                    );
-                    setLyricFontScale(next);
-                    window.aurasing.updateSettings({ lyricFontScale: next });
-                  }}
-                  onOpenLyricsModal={() => setLyricsModalOpen(true)}
-                  onOpenSearch={() => setActiveTab('search')}
-                  onOpenLocalFile={handleOpenLocalFile}
-                  onOpenPartyModal={() => setPartyModalOpen(true)}
-                />
-              </div>
-            </>
-          )}
-
-          {activeTab === 'search' && (
-            <SearchView
-              onPlayResult={playSearchResult}
-              onAddToQueue={handleAddSearchToQueue}
+        {/* Main Content Area */}
+        <div className="flex flex-1 overflow-hidden">
+          {!isFullscreen && (
+            <Sidebar
+              activeTab={activeTab}
+              queueCount={queue.length}
+              connectedGuests={partyState?.connectedClients ?? 0}
+              spotifyConnected={Boolean(accountsStatus?.spotify.connected)}
+              youtubeConnected={Boolean(accountsStatus?.youtube.connected)}
+              onSelectTab={setActiveTab}
+              onOpenLocalFile={handleOpenLocalFile}
+              onToggleQueue={() => setQueueOpen((v) => !v)}
+              onOpenPartyModal={() => setPartyModalOpen(true)}
+              onOpenSettings={() => setSettingsOpen(true)}
             />
           )}
 
-          {activeTab === 'accounts' && (
-            <AccountsView
-              accounts={accountsStatus}
-              onAccountsChanged={setAccountsStatus}
-              onPlayTrack={playExternalTrack}
-              onAddTracksToQueue={addExternalTracksToQueue}
-              onToast={showToast}
-            />
-          )}
+          <main className="relative flex flex-1 flex-col overflow-hidden">
+            <AnimatePresence mode="wait">
+              {activeTab === 'stage' && (
+                <motion.div
+                  key="stage"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex h-full flex-col overflow-hidden"
+                >
+                  <PitchOverlay
+                    visible={showPitchOverlay && Boolean(currentTrack)}
+                    micActive={micActive}
+                    micPitch={micPitch}
+                    refPitch={refPitch}
+                    score={scoreStats.score}
+                    combo={scoreStats.combo}
+                    multiplier={scoreStats.multiplier}
+                    feedback={scoreStats.feedback}
+                    accentColor={albumAccent}
+                  />
+                  <div className="flex-1 overflow-hidden">
+                    <LyricsStage
+                      track={currentTrack}
+                      lines={lyricLines}
+                      isSynced={isSyncedLyrics}
+                      activeIndex={activeLineIndex}
+                      effectiveTime={effectiveTime}
+                      offsetSec={lyricOffsetSec}
+                      fontScale={lyricFontScale}
+                      playing={playing}
+                      getPreciseTime={getPreciseTime}
+                      loadingStatus={loadingStatus}
+                      onSeek={(t) => audioRef.current?.seek(t)}
+                      onAdjustOffset={(delta) => {
+                        const next = Number((lyricOffsetSec + delta).toFixed(1));
+                        setLyricOffsetSec(next);
+                        if (currentTrack) {
+                          window.aurasing.updateTrack(currentTrack.id, { lyricOffsetSec: next });
+                        }
+                      }}
+                      onAdjustFontScale={(delta) => {
+                        const next = Math.max(
+                          0.75,
+                          Math.min(1.35, Number((lyricFontScale + delta).toFixed(2)))
+                        );
+                        setLyricFontScale(next);
+                        window.aurasing.updateSettings({ lyricFontScale: next });
+                      }}
+                      onOpenLyricsModal={() => setLyricsModalOpen(true)}
+                      onOpenSearch={() => setActiveTab('search')}
+                      onOpenLocalFile={handleOpenLocalFile}
+                      onOpenPartyModal={() => setPartyModalOpen(true)}
+                    />
+                  </div>
+                </motion.div>
+              )}
 
-          {activeTab === 'library' && (
-            <LibraryView
-              tracks={library}
-              onPlayTrack={playLibraryTrack}
-              onAddTrackToQueue={handleAddTrackToQueue}
-              onToggleFavorite={async (t) => {
-                await window.aurasing.updateTrack(t.id, { favorite: !t.favorite });
-                refreshLibrary();
-              }}
-              onDeleteTrack={async (t) => {
-                await window.aurasing.deleteTrack(t.id);
-                refreshLibrary();
-              }}
-            />
-          )}
-        </main>
-      </div>
+              {activeTab === 'search' && (
+                <motion.div
+                  key="search"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex h-full flex-col overflow-hidden"
+                >
+                  <SearchView
+                    onPlayResult={playSearchResult}
+                    onAddToQueue={handleAddSearchToQueue}
+                  />
+                </motion.div>
+              )}
 
-      {/* Bottom Dock */}
-      <PlayerBar
-        track={currentTrack}
-        playing={playing}
-        currentTime={currentTime}
-        duration={duration}
-        vocalGuide={vocalGuide}
-        pitchSemitones={pitchSemitones}
-        tempo={tempo}
-        micActive={micActive}
-        micDevices={micDevices}
-        selectedMicId={selectedMicId}
-        micVolume={micVolume}
-        reverbAmount={reverbAmount}
-        echoAmount={echoAmount}
-        micMonitor={micMonitor}
-        showPitchOverlay={showPitchOverlay}
-        showVideoBackground={showVideoBackground}
-        showVisualizer={showVisualizer}
-        isFullscreen={isFullscreen}
-        aiProgress={aiProgress}
-        queueCount={queue.length}
-        analyser={audioRef.current?.getMusicAnalyser() ?? null}
-        idleDimmed={idleDimmed}
-        onTogglePlay={() => audioRef.current?.togglePlay()}
-        onPrev={() => audioRef.current?.seek(0)}
-        onNext={handleNext}
-        onSeek={(sec) => audioRef.current?.seek(sec)}
-        onVocalGuideChange={(v) => {
-          setVocalGuide(v);
-          audioRef.current?.setVocalGuide(v);
-        }}
-        onPitchChange={(s) => {
-          setPitchSemitones(s);
-          audioRef.current?.setPitchSemitones(s);
-        }}
-        onTempoChange={(t) => {
-          setTempo(t);
-          audioRef.current?.setTempo(t);
-        }}
-        onToggleMic={handleToggleMic}
-        onSelectMic={async (id) => {
-          setSelectedMicId(id);
-          if (micActive) {
-            await micRef.current?.start(audioRef.current!.getAudioContext()!, id);
-          }
-        }}
-        onMicVolumeChange={(v) => {
-          setMicVolume(v);
-          micRef.current?.setVolume(v);
-        }}
-        onReverbChange={(v) => {
-          setReverbAmount(v);
-          micRef.current?.setReverb(v);
-        }}
-        onEchoChange={(v) => {
-          setEchoAmount(v);
-          micRef.current?.setEcho(v);
-        }}
-        onToggleMicMonitor={() => {
-          const next = !micMonitor;
-          setMicMonitor(next);
-          micRef.current?.setMonitorEnabled(next);
-        }}
-        onTogglePitchOverlay={() => setShowPitchOverlay((v) => !v)}
-        onToggleVideoBg={handleToggleVideoBg}
-        onToggleVisualizer={() => setShowVisualizer((v) => !v)}
-        onToggleFullscreen={() => window.aurasing.toggleFullscreen().then(setIsFullscreen)}
-        onRunAiSeparation={handleRunAiSeparation}
-        onToggleQueue={() => setQueueOpen((v) => !v)}
-        onOpenPartyModal={() => setPartyModalOpen(true)}
-      />
+              {activeTab === 'accounts' && (
+                <motion.div
+                  key="accounts"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex h-full flex-col overflow-hidden"
+                >
+                  <AccountsView
+                    accounts={accountsStatus}
+                    onAccountsChanged={setAccountsStatus}
+                    onPlayTrack={playExternalTrack}
+                    onAddTracksToQueue={addExternalTracksToQueue}
+                    onToast={showToast}
+                  />
+                </motion.div>
+              )}
 
-      {/* Drawers & Modals */}
-      <QueueDrawer
-        open={queueOpen}
-        queue={queue}
-        onClose={() => setQueueOpen(false)}
-        onPlayNow={playQueueItem}
-        onRemove={(id: string) => {
-          const next = queue.filter((q) => q.queueId !== id);
-          setQueue(next);
-          window.aurasing.setPartyQueue(next);
-        }}
-        onMove={(index: number, direction: -1 | 1) => {
-          const target = index + direction;
-          if (target < 0 || target >= queue.length) return;
-          const next = [...queue];
-          const [moved] = next.splice(index, 1);
-          next.splice(target, 0, moved);
-          setQueue(next);
-          window.aurasing.setPartyQueue(next);
-        }}
-      />
+              {activeTab === 'library' && (
+                <motion.div
+                  key="library"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.16 }}
+                  className="flex h-full flex-col overflow-hidden"
+                >
+                  <LibraryView
+                    tracks={library}
+                    onPlayTrack={playLibraryTrack}
+                    onAddTrackToQueue={handleAddTrackToQueue}
+                    onToggleFavorite={async (t) => {
+                      await window.aurasing.updateTrack(t.id, { favorite: !t.favorite });
+                      refreshLibrary();
+                    }}
+                    onDeleteTrack={async (t) => {
+                      await window.aurasing.deleteTrack(t.id);
+                      refreshLibrary();
+                    }}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </main>
+        </div>
 
-      <PartyModal
-        open={partyModalOpen}
-        partyState={partyState}
-        onClose={() => setPartyModalOpen(false)}
-      />
+        {/* Edge-to-Edge Bottom Transport */}
+        <PlayerBar
+          track={currentTrack}
+          playing={playing}
+          currentTime={currentTime}
+          duration={duration}
+          vocalGuide={vocalGuide}
+          pitchSemitones={pitchSemitones}
+          tempo={tempo}
+          micActive={micActive}
+          micDevices={micDevices}
+          selectedMicId={selectedMicId}
+          micVolume={micVolume}
+          reverbAmount={reverbAmount}
+          echoAmount={echoAmount}
+          micMonitor={micMonitor}
+          showPitchOverlay={showPitchOverlay}
+          showVideoBackground={showVideoBackground}
+          showVisualizer={showVisualizer}
+          isFullscreen={isFullscreen}
+          aiProgress={aiProgress}
+          queueCount={queue.length}
+          analyser={audioRef.current?.getMusicAnalyser() ?? null}
+          idleDimmed={idleDimmed}
+          accentColor={albumAccent}
+          onTogglePlay={() => audioRef.current?.togglePlay()}
+          onPrev={() => audioRef.current?.seek(0)}
+          onNext={handleNext}
+          onSeek={(sec) => audioRef.current?.seek(sec)}
+          onVocalGuideChange={(v) => {
+            setVocalGuide(v);
+            audioRef.current?.setVocalGuide(v);
+          }}
+          onPitchChange={(s) => {
+            setPitchSemitones(s);
+            audioRef.current?.setPitchSemitones(s);
+          }}
+          onTempoChange={(t) => {
+            setTempo(t);
+            audioRef.current?.setTempo(t);
+          }}
+          onToggleMic={handleToggleMic}
+          onSelectMic={async (id) => {
+            setSelectedMicId(id);
+            if (micActive) {
+              await micRef.current?.start(audioRef.current!.getAudioContext()!, id);
+            }
+          }}
+          onMicVolumeChange={(v) => {
+            setMicVolume(v);
+            micRef.current?.setVolume(v);
+          }}
+          onReverbChange={(v) => {
+            setReverbAmount(v);
+            micRef.current?.setReverb(v);
+          }}
+          onEchoChange={(v) => {
+            setEchoAmount(v);
+            micRef.current?.setEcho(v);
+          }}
+          onToggleMicMonitor={() => {
+            const next = !micMonitor;
+            setMicMonitor(next);
+            micRef.current?.setMonitorEnabled(next);
+          }}
+          onTogglePitchOverlay={() => setShowPitchOverlay((v) => !v)}
+          onToggleVideoBg={handleToggleVideoBg}
+          onToggleVisualizer={() => setShowVisualizer((v) => !v)}
+          onToggleFullscreen={() => window.aurasing.toggleFullscreen().then(setIsFullscreen)}
+          onRunAiSeparation={handleRunAiSeparation}
+          onToggleQueue={() => setQueueOpen((v) => !v)}
+          onOpenPartyModal={() => setPartyModalOpen(true)}
+        />
 
-      <SettingsModal
-        open={settingsOpen}
-        updateStatus={updateStatus}
-        ytDlpProgress={ytDlpProgress}
-        onClose={() => setSettingsOpen(false)}
-        onToast={showToast}
-      />
+        {/* Drawers & Modals */}
+        <QueueDrawer
+          open={queueOpen}
+          queue={queue}
+          onClose={() => setQueueOpen(false)}
+          onPlayNow={playQueueItem}
+          onRemove={(id: string) => {
+            const next = queue.filter((q) => q.queueId !== id);
+            setQueue(next);
+            window.aurasing.setPartyQueue(next);
+          }}
+          onMove={(index: number, direction: -1 | 1) => {
+            const target = index + direction;
+            if (target < 0 || target >= queue.length) return;
+            const next = [...queue];
+            const [moved] = next.splice(index, 1);
+            next.splice(target, 0, moved);
+            setQueue(next);
+            window.aurasing.setPartyQueue(next);
+          }}
+        />
 
-      <LyricsEditorModal
-        open={lyricsModalOpen}
-        track={currentTrack}
-        candidates={lyricCandidates}
-        offsetSec={lyricOffsetSec}
-        rawLyricsText={rawLyricsText}
-        onClose={() => setLyricsModalOpen(false)}
-        onOffsetChange={(next) => {
-          setLyricOffsetSec(next);
-          if (currentTrack) {
-            window.aurasing.updateTrack(currentTrack.id, { lyricOffsetSec: next });
-          }
-        }}
-        onSelectCandidate={async (cand) => {
-          const text = cand.syncedLyrics || cand.plainLyrics || '';
-          applyLyricsText(cand.syncedLyrics, cand.plainLyrics, currentTrack?.duration || cand.duration);
-          if (currentTrack) {
-            await window.aurasing.updateTrack(currentTrack.id, { customLyrics: text });
-          }
-        }}
-        onSaveCustomLyrics={async (text, nextOffset) => {
-          const isLrc = /\[\d{1,2}:\d{2}/.test(text);
-          setLyricOffsetSec(nextOffset);
-          applyLyricsText(isLrc ? text : null, isLrc ? null : text, currentTrack?.duration || 0);
-          if (currentTrack) {
-            await window.aurasing.updateTrack(currentTrack.id, {
-              customLyrics: text,
-              lyricOffsetSec: nextOffset,
-            });
-          }
-        }}
-      />
+        <PartyModal
+          open={partyModalOpen}
+          partyState={partyState}
+          onClose={() => setPartyModalOpen(false)}
+        />
 
-      <ScorecardModal
-        open={scoreModalOpen}
-        track={currentTrack}
-        summary={scoreSummary}
-        nextInQueue={queue[0] ?? null}
-        onReplay={async () => {
-          setScoreModalOpen(false);
-          scorerRef.current.reset();
-          audioRef.current?.seek(0);
-          await audioRef.current?.play();
-        }}
-        onPlayNext={() => {
-          setScoreModalOpen(false);
-          if (queue[0]) playQueueItem(queue[0]);
-        }}
-        onClose={() => setScoreModalOpen(false)}
-      />
+        <SettingsModal
+          open={settingsOpen}
+          updateStatus={updateStatus}
+          ytDlpProgress={ytDlpProgress}
+          onClose={() => setSettingsOpen(false)}
+          onToast={showToast}
+        />
 
-      {/* AI Background Progress Pill */}
-      {aiProgress && aiProgress.pct < 100 && (
-        <div className="fixed right-5 top-12 z-40 flex items-center gap-3 rounded-2xl border border-pink-400/30 bg-[#14141e]/90 px-4 py-2.5 text-xs shadow-2xl backdrop-blur-xl">
-          <Sparkles className="h-4 w-4 animate-pulse text-[#fa2d6d]" />
-          <div>
-            <div className="font-bold text-white">
-              Separación IA · {aiProgress.pct}%
+        <LyricsEditorModal
+          open={lyricsModalOpen}
+          track={currentTrack}
+          candidates={lyricCandidates}
+          offsetSec={lyricOffsetSec}
+          rawLyricsText={rawLyricsText}
+          onClose={() => setLyricsModalOpen(false)}
+          onOffsetChange={(next) => {
+            setLyricOffsetSec(next);
+            if (currentTrack) {
+              window.aurasing.updateTrack(currentTrack.id, { lyricOffsetSec: next });
+            }
+          }}
+          onSelectCandidate={async (cand) => {
+            const text = cand.syncedLyrics || cand.plainLyrics || '';
+            applyLyricsText(
+              cand.syncedLyrics,
+              cand.plainLyrics,
+              currentTrack?.duration || cand.duration
+            );
+            if (currentTrack) {
+              await window.aurasing.updateTrack(currentTrack.id, { customLyrics: text });
+            }
+          }}
+          onSaveCustomLyrics={async (text, nextOffset) => {
+            const isLrc = /\[\d{1,2}:\d{2}/.test(text);
+            setLyricOffsetSec(nextOffset);
+            applyLyricsText(isLrc ? text : null, isLrc ? null : text, currentTrack?.duration || 0);
+            if (currentTrack) {
+              await window.aurasing.updateTrack(currentTrack.id, {
+                customLyrics: text,
+                lyricOffsetSec: nextOffset,
+              });
+            }
+          }}
+        />
+
+        <ScorecardModal
+          open={scoreModalOpen}
+          track={currentTrack}
+          summary={scoreSummary}
+          nextInQueue={queue[0] ?? null}
+          onReplay={async () => {
+            setScoreModalOpen(false);
+            scorerRef.current.reset();
+            audioRef.current?.seek(0);
+            await audioRef.current?.play();
+          }}
+          onPlayNext={() => {
+            setScoreModalOpen(false);
+            if (queue[0]) playQueueItem(queue[0]);
+          }}
+          onClose={() => setScoreModalOpen(false)}
+        />
+
+        {/* AI Background Progress Pill */}
+        {aiProgress && aiProgress.pct < 100 && (
+          <div className="fixed right-5 top-12 z-40 w-60 rounded-xl border border-white/[0.1] bg-[#0b0b0e]/95 px-4 py-2.5 text-xs shadow-2xl backdrop-blur-xl">
+            <div className="flex items-center justify-between gap-2 font-semibold text-white">
+              <span className="flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 animate-pulse text-white/80" />
+                Separación IA
+              </span>
+              <span className="font-mono text-[11px]">{aiProgress.pct}%</span>
             </div>
-            <div className="text-[11px] text-white/65">
+            <div className="mt-1 truncate text-[11px] text-white/50">
               {aiProgress.message || 'Procesando pistas...'}
             </div>
+            <div className="mt-2 h-[2px] overflow-hidden bg-white/10">
+              <div
+                className="h-full bg-white transition-all"
+                style={{ width: `${aiProgress.pct}%` }}
+              />
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Toast Notification */}
-      {toastMsg && (
-        <div className="fixed left-1/2 top-12 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-[#14141e]/95 px-5 py-2 text-xs font-semibold text-white shadow-2xl backdrop-blur-xl">
-          <PartyPopper className="h-3.5 w-3.5 text-[#fa2d6d]" />
-          {toastMsg}
-        </div>
-      )}
+        <Toaster
+          position="top-center"
+          theme="dark"
+          toastOptions={{
+            className:
+              '!bg-[#111114]/95 !border !border-white/10 !text-white !text-xs !font-medium !shadow-2xl !backdrop-blur-xl !rounded-full !px-4 !py-2',
+          }}
+        />
 
-      {/* Global Drag & Drop Overlay */}
-      {dragOver && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center border-4 border-dashed border-[#fa2d6d] bg-black/75 backdrop-blur-md">
-          <UploadCloud className="h-14 w-14 text-[#fa2d6d]" />
-          <p className="mt-3 text-xl font-extrabold text-white">
-            Suelta aquí tu canción (MP3, WAV, MP4) o letra (.lrc)
-          </p>
-        </div>
-      )}
-    </div>
+        {/* Global Drag & Drop Overlay */}
+        {dragOver && (
+          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center border-2 border-dashed border-white/30 bg-black/80 backdrop-blur-md">
+            <UploadCloud className="h-12 w-12 text-white/80" />
+            <p className="mt-3 font-serif text-3xl italic text-white">
+              Suelta aquí tu canción (MP3, WAV, MP4) o letra (.lrc)
+            </p>
+          </div>
+        )}
+      </div>
+    </TooltipProvider>
   );
 }
 

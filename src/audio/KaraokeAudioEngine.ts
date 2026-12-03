@@ -427,7 +427,7 @@ export class KaraokeAudioEngine {
     this.lastPerfNow = now;
 
     // Snap immediately on external seeks or big jumps
-    if (Math.abs(raw - this.lastPreciseTime) > 0.12) {
+    if (Math.abs(raw - this.lastPreciseTime) > 0.35) {
       this.lastRawAudioTime = raw;
       this.lastPreciseTime = raw;
       return raw;
@@ -439,11 +439,11 @@ export class KaraokeAudioEngine {
     if (Math.abs(raw - this.lastRawAudioTime) > 0.0005) {
       this.lastRawAudioTime = raw;
       const err = raw - next;
-      next = Math.max(this.lastPreciseTime, next + err * 0.25);
+      next = Math.max(this.lastPreciseTime, next + err * 0.35);
     }
 
-    // Prevent runaway drift if audio buffers/stalls
-    next = Math.min(next, raw + 0.08 * this.tempo);
+    // Prevent runaway drift if audio buffers/stalls, while allowing smooth interpolation between 150-250ms ticks
+    next = Math.min(next, raw + 0.28 * this.tempo);
     this.lastPreciseTime = Math.max(0, next);
     return this.lastPreciseTime;
   }

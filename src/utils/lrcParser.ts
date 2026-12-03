@@ -16,31 +16,56 @@ function parseTimestamp(minStr: string, secStr: string, msStr?: string): number 
   return min * 60 + sec + frac;
 }
 
-function estimateWordWeight(word: string): number {
+function countSyllables(word: string): number {
   const clean = word.replace(/[^\p{L}\p{N}]/gu, '');
   const vowelGroups = (clean.match(/[aeiouáéíóúüàèìòùy]+/gi) || []).length;
-  const syllables = Math.max(1, vowelGroups);
-  const commaPause = /[,;:—–-]$/.test(word) ? 0.85 : 0;
-  const endPause = /[.!?…]$/.test(word) ? 1.1 : 0;
-  return Math.max(1.2, syllables * 1.15 + clean.length * 0.32 + commaPause + endPause);
+  return Math.max(1, vowelGroups);
+}
+
+function estimateWordWeight(word: string): number {
+  const clean = word.replace(/[^\p{L}\p{N}]/gu, '');
+  const syllables = countSyllables(word);
+  const commaPause = /[,;:—–-]$/.test(word) ? 0.55 : 0;
+  const endPause = /[.!?…]$/.test(word) ? 0.7 : 0;
+  return Math.max(1.0, syllables * 1.1 + clean.length * 0.22 + commaPause + endPause);
+}
+
+function computeSongSyllablePace(entries: Array<{ time: number; cleanText: string }>): number {
+  const samples: number[] = [];
+  for (let i = 0; i < entries.length - 1; i++) {
+    const gap = entries[i + 1].time - entries[i].time;
+    const words = entries[i].cleanText.trim().split(/\s+/).filter(Boolean);
+    const syllables = words.reduce((sum, w) => sum + countSyllables(w), 0);
+    if (gap >= 0.65 && gap <= 6.5 && syllables >= 3) {
+      samples.push(gap / syllables);
+    }
+  }
+  if (samples.length < 3) return 0.22;
+  samples.sort((a, b) => a - b);
+  const median = samples[Math.floor(samples.length / 2)];
+  return Math.max(0.15, Math.min(0.34, median * 0.82));
 }
 
 function estimateNaturalLineEnd(
   start: number,
   nextTime: number,
   cleanText: string,
-  hasWordTags: boolean
+  hasWordTags: boolean,
+  secPerSyllable: number
 ): number {
   if (hasWordTags) {
     return Math.max(start + 0.5, Math.min(nextTime, start + 14));
   }
-  const rawGap = Math.max(0.5, nextTime - start);
+  const rawGap = Math.max(0.45, nextTime - start);
   const words = cleanText.trim().split(/\s+/).filter(Boolean);
-  const charCount = cleanText.replace(/\s+/g, '').length;
+  const syllables = words.reduce((sum, w) => sum + countSyllables(w), 0);
   const punctCount = (cleanText.match(/[,.;:!?—–]/g) || []).length;
-  const naturalMax = Math.max(2.4, Math.min(11, words.length * 0.55 + charCount * 0.085 + punctCount * 0.35));
-  const breathPad = rawGap > 1.4 ? Math.min(0.18, rawGap * 0.05) : 0;
-  return start + Math.max(0.5, Math.min(rawGap - breathPad, naturalMax));
+  const estimatedVocalDur = Math.max(
+    0.75,
+    Math.min(9.5, syllables * secPerSyllable + punctCount * 0.18 + 0.18)
+  );
+  const breathPad = rawGap > 1.0 ? Math.min(0.45, rawGap * 0.12) : Math.min(0.08, rawGap * 0.06);
+  return start + Math.max(0.45, Math.min(rawGap - breathPad, estimatedVocalDur));
 }
 
 function buildProportionalWords(text: string, start: number, end: number): LyricWord[] {
@@ -139,21 +164,32 @@ export function parseLyrics(
     if (rawEntries.length > 0) {
       rawEntries.sort((a, b) => a.time - b.time);
 
-      const lines: LyricLine[] = rawEntries.map((entry, i) => {
+      const cleanEntries = rawEntries.map((entry) => ({
+        ...entry,
+        cleanText: entry.rawText.replace(WORD_TIME_REGEX, '').replace(/\s{2,}/g, ' ').trim(),
+        hasWordTags: /<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>/.test(entry.rawText),
+      }));
+      const songSecPerSyllable = computeSongSyllablePace(cleanEntries);
+
+      const lines: LyricLine[] = cleanEntries.map((entry, i) => {
         const nextTime =
-          i + 1 < rawEntries.length
-            ? rawEntries[i + 1].time
+          i + 1 < cleanEntries.length
+            ? cleanEntries[i + 1].time
             : Math.max(entry.time + 4.5, trackDuration || entry.time + 5);
-        const cleanText = entry.rawText.replace(WORD_TIME_REGEX, '').replace(/\s{2,}/g, ' ').trim();
-        const hasWordTags = /<\d{1,2}:\d{2}(?:[.:]\d{1,3})?>/.test(entry.rawText);
-        const endTime = estimateNaturalLineEnd(entry.time, nextTime, cleanText, hasWordTags);
+        const endTime = estimateNaturalLineEnd(
+          entry.time,
+          nextTime,
+          entry.cleanText,
+          entry.hasWordTags,
+          songSecPerSyllable
+        );
         const words = parseEnhancedWords(entry.rawText, entry.time, endTime, lrcOffsetSec);
 
         return {
           index: i,
           time: entry.time,
           endTime,
-          text: cleanText,
+          text: entry.cleanText,
           words,
         };
       });
@@ -194,7 +230,7 @@ export function findActiveLineIndex(lines: LyricLine[], currentTimeSec: number):
   if (lines.length === 0) return -1;
   let active = -1;
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].time <= currentTimeSec + 0.05) {
+    if (lines[i].time <= currentTimeSec + 0.18) {
       active = i;
     } else {
       break;

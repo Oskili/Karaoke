@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { FileText, Loader2, Search, Upload, X } from 'lucide-react';
 import { LyricsCandidate, Track } from '../types/karaoke';
 import { formatTime } from '../utils/lrcParser';
@@ -42,7 +43,7 @@ export const LyricsEditorModal: React.FC<LyricsEditorModalProps> = ({
     }
   }, [open, track, candidates, rawLyricsText]);
 
-  if (!open || !track) return null;
+  if (!track) return null;
 
   const handleManualSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,188 +66,204 @@ export const LyricsEditorModal: React.FC<LyricsEditorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md">
-      <div className="flex max-h-[85vh] w-full max-w-2xl flex-col rounded-3xl border border-white/15 bg-[#12121b]/95 p-6 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3.5">
-          <div>
-            <h3 className="text-lg font-extrabold text-white">Letras y Sincronización</h3>
-            <p className="text-xs text-white/60">
-              {track.title} — {track.artist}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="rounded-xl p-1.5 text-white/60 hover:bg-white/10 hover:text-white"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Sync Offset Bar */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-          <span className="text-xs font-semibold text-white/80">
-            Ajuste fino de sincronización:
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => onOffsetChange(Number((offsetSec - 0.5).toFixed(1)))}
-              className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold hover:bg-white/20"
-            >
-              -0.5s
-            </button>
-            <button
-              onClick={() => onOffsetChange(Number((offsetSec - 0.1).toFixed(1)))}
-              className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold hover:bg-white/20"
-            >
-              -0.1s
-            </button>
-            <span className="w-16 text-center font-mono text-sm font-bold text-[#fa2d6d]">
-              {offsetSec >= 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
-            </span>
-            <button
-              onClick={() => onOffsetChange(Number((offsetSec + 0.1).toFixed(1)))}
-              className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold hover:bg-white/20"
-            >
-              +0.1s
-            </button>
-            <button
-              onClick={() => onOffsetChange(Number((offsetSec + 0.5).toFixed(1)))}
-              className="rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold hover:bg-white/20"
-            >
-              +0.5s
-            </button>
-            <button
-              onClick={() => onOffsetChange(0)}
-              className="rounded-lg bg-white/5 px-2.5 py-1 text-xs text-white/60 hover:bg-white/15"
-            >
-              0s
-            </button>
-          </div>
-        </div>
-
-        {/* Tabs */}
-        <div className="mt-4 flex items-center justify-between gap-2">
-          <div className="inline-flex rounded-full bg-white/8 p-1">
-            <button
-              onClick={() => setTab('search')}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                tab === 'search' ? 'bg-white text-black' : 'text-white/70'
-              }`}
-            >
-              Buscar en LRCLIB
-            </button>
-            <button
-              onClick={() => setTab('edit')}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                tab === 'edit' ? 'bg-white text-black' : 'text-white/70'
-              }`}
-            >
-              Editar / Pegar LRC
-            </button>
-          </div>
-
-          <button
-            onClick={handleLoadLrcFile}
-            className="flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Importar .lrc
-          </button>
-        </div>
-
-        {tab === 'search' ? (
-          <div className="mt-4 flex flex-1 flex-col overflow-hidden">
-            <form onSubmit={handleManualSearch} className="flex gap-2">
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar título o artista..."
-                className="flex-1 rounded-xl border border-white/15 bg-white/10 px-3.5 py-2 text-sm text-white outline-none"
-              />
+    <Dialog.Root
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-white/[0.1] bg-[#0a0a0c]/95 p-6 text-white shadow-2xl backdrop-blur-2xl focus:outline-none">
+          <div className="flex items-start justify-between gap-4 border-b border-white/[0.08] pb-3.5">
+            <div className="min-w-0">
+              <Dialog.Title className="font-serif text-3xl italic tracking-tight text-white">
+                Letras y Sincronización
+              </Dialog.Title>
+              <Dialog.Description className="truncate text-xs text-white/50">
+                {track.title} — {track.artist}
+              </Dialog.Description>
+            </div>
+            <Dialog.Close asChild>
               <button
-                type="submit"
-                disabled={searching}
-                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#fa2d6d] to-[#7c3aed] px-4 py-2 text-xs font-bold text-white"
+                aria-label="Cerrar"
+                className="p-1.5 text-white/45 transition hover:text-white"
               >
-                {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-                Buscar
+                <X className="h-5 w-5" />
               </button>
-            </form>
+            </Dialog.Close>
+          </div>
 
-            <div className="mt-3 flex-1 space-y-2 overflow-y-auto pr-1">
-              {searchResults.length === 0 ? (
-                <p className="py-10 text-center text-sm text-white/50">
-                  No hay resultados todavía. Prueba otra búsqueda.
-                </p>
-              ) : (
-                searchResults.map((cand) => (
-                  <div
-                    key={cand.id}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 hover:bg-white/10"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-bold text-white">
-                          {cand.trackName}
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                            cand.syncedLyrics
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : 'bg-amber-500/20 text-amber-300'
-                          }`}
-                        >
-                          {cand.syncedLyrics ? 'Sincronizada' : 'Texto plano'}
-                        </span>
-                      </div>
-                      <div className="text-xs text-white/60">
-                        {cand.artistName} {cand.duration > 0 ? `· ${formatTime(cand.duration)}` : ''}
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => {
-                        onSelectCandidate(cand);
-                        onClose();
-                      }}
-                      className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-black hover:scale-105"
+          {/* Hairline-separated Sync Offset Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] py-3">
+            <span className="text-xs font-medium text-white/65">Ajuste de sincronización</span>
+            <div className="flex items-center gap-3 font-mono text-xs">
+              <button
+                onClick={() => onOffsetChange(Number((offsetSec - 0.5).toFixed(1)))}
+                className="text-white/60 transition hover:text-white"
+              >
+                -0.5s
+              </button>
+              <button
+                onClick={() => onOffsetChange(Number((offsetSec - 0.1).toFixed(1)))}
+                className="text-white/60 transition hover:text-white"
+              >
+                -0.1s
+              </button>
+              <span className="w-14 text-center font-bold text-white">
+                {offsetSec >= 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
+              </span>
+              <button
+                onClick={() => onOffsetChange(Number((offsetSec + 0.1).toFixed(1)))}
+                className="text-white/60 transition hover:text-white"
+              >
+                +0.1s
+              </button>
+              <button
+                onClick={() => onOffsetChange(Number((offsetSec + 0.5).toFixed(1)))}
+                className="text-white/60 transition hover:text-white"
+              >
+                +0.5s
+              </button>
+              <button
+                onClick={() => onOffsetChange(0)}
+                className="border-l border-white/15 pl-3 text-[11px] text-white/45 transition hover:text-white"
+              >
+                Reset
+              </button>
+            </div>
+          </div>
+
+          {/* Underline Tabs + Import .lrc */}
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pt-3">
+            <div className="flex items-center gap-5">
+              <button
+                onClick={() => setTab('search')}
+                className={`border-b-2 pb-2.5 text-xs font-semibold transition ${
+                  tab === 'search'
+                    ? 'border-white text-white'
+                    : 'border-transparent text-white/45 hover:text-white'
+                }`}
+              >
+                Buscar en LRCLIB
+              </button>
+              <button
+                onClick={() => setTab('edit')}
+                className={`border-b-2 pb-2.5 text-xs font-semibold transition ${
+                  tab === 'edit'
+                    ? 'border-white text-white'
+                    : 'border-transparent text-white/45 hover:text-white'
+                }`}
+              >
+                Editar / Pegar LRC
+              </button>
+            </div>
+
+            <button
+              onClick={handleLoadLrcFile}
+              className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-white/70 transition hover:text-white"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Importar .lrc
+            </button>
+          </div>
+
+          {tab === 'search' ? (
+            <div className="mt-4 flex flex-1 flex-col overflow-hidden">
+              <form
+                onSubmit={handleManualSearch}
+                className="flex items-center gap-3 border-b border-white/15 pb-2 focus-within:border-white"
+              >
+                <Search className="h-4 w-4 text-white/40" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar título o artista..."
+                  className="flex-1 bg-transparent text-sm text-white placeholder-white/35 outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={searching}
+                  className="flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-bold text-black transition hover:scale-105 disabled:opacity-50"
+                >
+                  {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Buscar'}
+                </button>
+              </form>
+
+              <div className="mt-2 flex-1 divide-y divide-white/[0.07] overflow-y-auto pr-1">
+                {searchResults.length === 0 ? (
+                  <p className="py-12 text-center text-xs text-white/45">
+                    No hay resultados todavía. Prueba otra búsqueda.
+                  </p>
+                ) : (
+                  searchResults.map((cand) => (
+                    <div
+                      key={cand.id}
+                      className="flex items-center justify-between gap-3 px-1 py-3 transition hover:bg-white/[0.04]"
                     >
-                      Usar letra
-                    </button>
-                  </div>
-                ))
-              )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-semibold text-white">
+                            {cand.trackName}
+                          </span>
+                          <span
+                            className={`text-[10px] font-semibold uppercase tracking-wider ${
+                              cand.syncedLyrics ? 'text-emerald-400' : 'text-amber-300'
+                            }`}
+                          >
+                            {cand.syncedLyrics ? 'Sincronizada' : 'Plana'}
+                          </span>
+                        </div>
+                        <div className="text-xs text-white/45">
+                          {cand.artistName}{' '}
+                          {cand.duration > 0 ? `· ${formatTime(cand.duration)}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => {
+                          onSelectCandidate(cand);
+                          onClose();
+                        }}
+                        className="shrink-0 rounded-full bg-white px-3.5 py-1.5 text-xs font-bold text-black transition hover:scale-105"
+                      >
+                        Usar letra
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="mt-4 flex flex-1 flex-col overflow-hidden">
-            <textarea
-              value={draftText}
-              onChange={(e) => setDraftText(e.target.value)}
-              placeholder="[00:12.50] Pega aquí una letra en formato LRC o texto normal..."
-              className="flex-1 resize-none rounded-2xl border border-white/15 bg-black/45 p-4 font-mono text-xs text-white/90 outline-none"
-            />
-            <div className="mt-3 flex justify-end gap-2">
-              <button
-                onClick={onClose}
-                className="rounded-xl bg-white/10 px-4 py-2 text-xs font-semibold text-white/80 hover:bg-white/15"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={() => {
-                  onSaveCustomLyrics(draftText, offsetSec);
-                  onClose();
-                }}
-                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#fa2d6d] to-[#7c3aed] px-5 py-2 text-xs font-bold text-white"
-              >
-                <FileText className="h-3.5 w-3.5" />
-                Guardar letra
-              </button>
+          ) : (
+            <div className="mt-4 flex flex-1 flex-col overflow-hidden">
+              <textarea
+                value={draftText}
+                onChange={(e) => setDraftText(e.target.value)}
+                placeholder="[00:12.50] Pega aquí una letra en formato LRC o texto normal..."
+                className="flex-1 resize-none border-b border-white/[0.1] bg-transparent p-2 font-mono text-xs leading-relaxed text-white/90 placeholder-white/30 outline-none"
+              />
+              <div className="mt-4 flex justify-end gap-4">
+                <button
+                  onClick={onClose}
+                  className="px-3 py-1.5 text-xs font-semibold text-white/60 transition hover:text-white"
+                >
+                  Cancelar
+                </button>
+                <button
+                  onClick={() => {
+                    onSaveCustomLyrics(draftText, offsetSec);
+                    onClose();
+                  }}
+                  className="flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-bold text-black transition hover:scale-105"
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Guardar letra
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-      </div>
-    </div>
+          )}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 };

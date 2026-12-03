@@ -57,7 +57,7 @@ function createWindow() {
     height: 860,
     minWidth: 1024,
     minHeight: 680,
-    backgroundColor: '#09090d',
+    backgroundColor: '#050506',
     titleBarStyle: 'hidden',
     titleBarOverlay: {
       color: '#00000000',

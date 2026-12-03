@@ -1,10 +1,10 @@
 export type ColorPalette = [string, string, string, string];
 
 export const DEFAULT_PALETTE: ColorPalette = [
-  '#fa2d6d', // Apple Music pink
-  '#7c3aed', // Deep violet
-  '#2563eb', // Cobalt blue
-  '#ec4899', // Magenta glow
+  '#2a2a32',
+  '#18181d',
+  '#383842',
+  '#141418',
 ];
 
 function rgbToHex(r: number, g: number, b: number): string {

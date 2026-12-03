@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React from 'react';
+import * as Popover from '@radix-ui/react-popover';
 import {
   Activity,
   Film,
@@ -22,6 +23,9 @@ import {
 import { ProgressEvent, Track } from '../types/karaoke';
 import { formatTime } from '../utils/lrcParser';
 import { AudioVisualizer } from './AudioVisualizer';
+import { EditorialSlider } from './ui/EditorialSlider';
+import { EditorialSwitch } from './ui/EditorialSwitch';
+import { EditorialTooltip } from './ui/Tooltip';
 
 interface PlayerBarProps {
   track: Track | null;
@@ -46,6 +50,7 @@ interface PlayerBarProps {
   queueCount: number;
   analyser: AnalyserNode | null;
   idleDimmed: boolean;
+  accentColor?: string;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -91,6 +96,7 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   queueCount,
   analyser,
   idleDimmed,
+  accentColor,
   onTogglePlay,
   onPrev,
   onNext,
@@ -112,420 +118,473 @@ export const PlayerBar: React.FC<PlayerBarProps> = ({
   onToggleQueue,
   onOpenPartyModal,
 }) => {
-  const [openPopover, setOpenPopover] = useState<'tone' | 'mic' | null>(null);
-
   const hasStems = Boolean(track?.stems?.instrumentalPath && track?.stems?.vocalsPath);
   const isAiRunning = Boolean(aiProgress && aiProgress.pct < 100 && aiProgress.stage !== 'error');
+  const toneActive = pitchSemitones !== 0 || tempo !== 1;
 
   return (
     <div
-      className={`relative z-30 px-4 pb-4 pt-1 transition-opacity duration-500 ${
+      className={`relative z-30 transition-opacity duration-500 ${
         idleDimmed ? 'opacity-20 hover:opacity-100' : 'opacity-100'
       }`}
     >
-      {/* Audio Visualizer above dock */}
-      <div className="mb-1.5">
-        <AudioVisualizer analyser={analyser} visible={showVisualizer && Boolean(track)} playing={playing} />
+      {/* Visualizer gently anchored above the edge-to-edge transport */}
+      <div className="pb-1">
+        <AudioVisualizer
+          analyser={analyser}
+          visible={showVisualizer && Boolean(track)}
+          playing={playing}
+          accentColor={accentColor}
+        />
       </div>
 
-      {/* Popovers */}
-      {openPopover === 'tone' && (
-        <div className="absolute bottom-28 right-24 z-40 w-72 rounded-2xl border border-white/15 bg-[#12121a]/95 p-4 shadow-2xl backdrop-blur-2xl">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/70">
-              Tono y Velocidad
-            </span>
-            <button
-              onClick={() => {
-                onPitchChange(0);
-                onTempoChange(1);
-              }}
-              className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1 text-[11px] font-medium text-white/80 hover:bg-white/20"
-            >
-              <RotateCcw className="h-3 w-3" />
-              Restablecer
-            </button>
-          </div>
-
-          <div className="mb-4">
-            <div className="mb-1.5 flex items-center justify-between text-xs">
-              <span className="text-white/75">Tono (Semitonos)</span>
-              <span className="font-mono font-bold text-[#fa2d6d]">
-                {pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => onPitchChange(Math.max(-6, pitchSemitones - 1))}
-                className="rounded-lg bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20"
-              >
-                -1
-              </button>
-              <input
-                type="range"
-                min={-6}
-                max={6}
-                step={1}
-                value={pitchSemitones}
-                onChange={(e) => onPitchChange(Number(e.target.value))}
-                className="sing-slider flex-1"
-              />
-              <button
-                onClick={() => onPitchChange(Math.min(6, pitchSemitones + 1))}
-                className="rounded-lg bg-white/10 px-3 py-1 text-sm font-bold hover:bg-white/20"
-              >
-                +1
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-1.5 flex items-center justify-between text-xs">
-              <span className="text-white/75">Velocidad (Tempo)</span>
-              <span className="font-mono font-bold text-white">{tempo.toFixed(2)}x</span>
-            </div>
-            <input
-              type="range"
-              min={0.75}
-              max={1.25}
-              step={0.05}
-              value={tempo}
-              onChange={(e) => onTempoChange(Number(e.target.value))}
-              className="sing-slider w-full"
-            />
-          </div>
-        </div>
-      )}
-
-      {openPopover === 'mic' && (
-        <div className="absolute bottom-28 right-10 z-40 w-80 rounded-2xl border border-white/15 bg-[#12121a]/95 p-4 shadow-2xl backdrop-blur-2xl">
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-white/70">
-              Micrófono y Efectos
-            </span>
-            <button
-              onClick={onToggleMic}
-              className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                micActive
-                  ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/40'
-                  : 'bg-white/10 text-white/75 hover:bg-white/20'
-              }`}
-            >
-              {micActive ? 'Encendido' : 'Apagado'}
-            </button>
-          </div>
-
-          {micDevices.length > 0 && (
-            <div className="mb-3">
-              <label className="mb-1 block text-[11px] text-white/60">Entrada de audio</label>
-              <select
-                value={selectedMicId}
-                onChange={(e) => onSelectMic(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-2.5 py-1.5 text-xs text-white outline-none"
-              >
-                {micDevices.map((d, idx) => (
-                  <option key={d.deviceId || idx} value={d.deviceId}>
-                    {d.label || `Micrófono ${idx + 1}`}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div className="space-y-3 text-xs">
-            <div>
-              <div className="mb-1 flex justify-between text-white/75">
-                <span>Volumen de retorno</span>
-                <span>{Math.round(micVolume * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1.4}
-                step={0.05}
-                value={micVolume}
-                onChange={(e) => onMicVolumeChange(Number(e.target.value))}
-                className="sing-slider w-full"
-              />
-            </div>
-
-            <div>
-              <div className="mb-1 flex justify-between text-white/75">
-                <span>Reverb de estudio</span>
-                <span>{Math.round(reverbAmount * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={reverbAmount}
-                onChange={(e) => onReverbChange(Number(e.target.value))}
-                className="sing-slider w-full"
-              />
-            </div>
-
-            <div>
-              <div className="mb-1 flex justify-between text-white/75">
-                <span>Eco vocal</span>
-                <span>{Math.round(echoAmount * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={0.8}
-                step={0.05}
-                value={echoAmount}
-                onChange={(e) => onEchoChange(Number(e.target.value))}
-                className="sing-slider w-full"
-              />
-            </div>
-
-            <div className="flex items-center justify-between pt-1">
-              <div>
-                <div className="font-medium text-white/85">Escucharme en bocinas</div>
-                <div className="text-[10px] text-amber-300/80">Usa audífonos para evitar acople</div>
-              </div>
-              <button
-                onClick={onToggleMicMonitor}
-                className={`h-6 w-11 rounded-full p-0.5 transition ${
-                  micMonitor ? 'bg-[#fa2d6d]' : 'bg-white/20'
-                }`}
-              >
-                <div
-                  className={`h-5 w-5 rounded-full bg-white transition-transform ${
-                    micMonitor ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between border-t border-white/10 pt-2">
-              <span className="flex items-center gap-1.5 font-medium text-white/85">
-                <Trophy className="h-3.5 w-3.5 text-amber-400" />
-                Puntaje y detector de tono
-              </span>
-              <button
-                onClick={onTogglePitchOverlay}
-                className={`h-6 w-11 rounded-full p-0.5 transition ${
-                  showPitchOverlay ? 'bg-emerald-500' : 'bg-white/20'
-                }`}
-              >
-                <div
-                  className={`h-5 w-5 rounded-full bg-white transition-transform ${
-                    showPitchOverlay ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Main Frosted Glass Dock */}
-      <div className="mx-auto flex max-w-6xl flex-col gap-2 rounded-3xl border border-white/12 bg-black/50 px-5 py-3 shadow-2xl backdrop-blur-2xl">
-        {/* Progress Seekbar */}
-        <div className="flex items-center gap-3">
-          <span className="w-10 text-right font-mono text-[11px] text-white/60">
-            {formatTime(currentTime)}
-          </span>
-          <input
-            type="range"
+      {/* Edge-to-edge editorial transport strip */}
+      <footer className="relative border-t border-white/[0.08] bg-[#060608]/85 backdrop-blur-2xl">
+        {/* Integrated hairline scrub bar along top border */}
+        <div className="absolute inset-x-0 -top-[6px] z-10">
+          <EditorialSlider
+            variant="hairline"
+            value={Math.min(currentTime, duration || 0)}
             min={0}
             max={Math.max(1, duration)}
             step={0.1}
-            value={Math.min(currentTime, duration || 0)}
             disabled={!track}
-            onChange={(e) => onSeek(Number(e.target.value))}
-            className="sing-slider flex-1"
+            accentColor={accentColor}
+            ariaLabel="Progreso de canción"
+            onValueChange={onSeek}
           />
-          <span className="w-10 font-mono text-[11px] text-white/60">
-            {formatTime(duration)}
-          </span>
         </div>
 
-        {/* Bottom Row: Info + Transport + Sing Controls */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Left: Track badge & AI button */}
-          <div className="flex min-w-[210px] max-w-[300px] items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-3">
+          {/* Left: Track badge & AI inline trigger */}
+          <div className="flex min-w-[210px] max-w-[320px] flex-1 items-center gap-3">
             {track ? (
               <>
                 {track.thumbnail ? (
                   <img
                     src={track.thumbnail}
                     alt=""
-                    className="h-11 w-11 rounded-xl object-cover ring-1 ring-white/15 shrink-0"
+                    className="h-10 w-10 shrink-0 rounded-md object-cover"
                   />
                 ) : (
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 shrink-0">
-                    <Music className="h-5 w-5 text-white/70" />
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/[0.06]">
+                    <Music className="h-4 w-4 text-white/60" />
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-bold text-white">{track.title}</div>
-                  <div className="mt-0.5 flex items-center gap-1.5">
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        hasStems
-                          ? 'bg-emerald-500/20 text-emerald-300'
-                          : 'bg-white/10 text-white/70'
-                      }`}
-                    >
-                      {hasStems ? 'Estudio IA' : 'DSP Instantáneo'}
+                  <div className="truncate text-[13px] font-semibold text-white">{track.title}</div>
+                  <div className="mt-0.5 flex items-center gap-2 text-[11px] text-white/50">
+                    <span className="truncate">{track.artist}</span>
+                    <span className="text-white/25">·</span>
+                    <span className={hasStems ? 'font-medium text-emerald-400' : 'text-white/45'}>
+                      {hasStems ? 'Estudio IA' : 'DSP'}
                     </span>
                     {!hasStems && (
-                      <button
-                        onClick={onRunAiSeparation}
-                        disabled={isAiRunning}
-                        title="Separar voz e instrumental con Inteligencia Artificial (se guarda en caché)"
-                        className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#fa2d6d]/30 to-[#7c3aed]/30 px-2 py-0.5 text-[10px] font-bold text-pink-200 ring-1 ring-pink-400/30 transition hover:from-[#fa2d6d]/50 hover:to-[#7c3aed]/50 disabled:opacity-60"
-                      >
-                        <Sparkles className="h-2.5 w-2.5" />
-                        {isAiRunning ? `IA ${aiProgress?.pct ?? 0}%` : 'Separar IA'}
-                      </button>
+                      <>
+                        <span className="text-white/25">·</span>
+                        <button
+                          onClick={onRunAiSeparation}
+                          disabled={isAiRunning}
+                          title="Separar voz e instrumental con IA (se guarda en caché)"
+                          className="inline-flex items-center gap-1 font-medium text-white/65 transition hover:text-white disabled:opacity-50"
+                        >
+                          <Sparkles className="h-3 w-3" />
+                          {isAiRunning ? `IA ${aiProgress?.pct ?? 0}%` : 'Separar IA'}
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
               </>
             ) : (
-              <div className="text-xs text-white/45">Ninguna canción seleccionada</div>
+              <div className="text-xs text-white/40">Sin reproducción activa</div>
             )}
           </div>
 
-          {/* Center: Transport */}
-          <div className="flex items-center gap-3">
-            <button
-              onClick={onPrev}
-              title="Reiniciar / Anterior"
-              className="rounded-full p-2 text-white/75 transition hover:bg-white/10 hover:text-white"
-            >
-              <SkipBack className="h-5 w-5" />
-            </button>
-            <button
-              onClick={onTogglePlay}
-              disabled={!track}
-              title="Reproducir / Pausar (Espacio)"
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-black shadow-lg transition hover:scale-105 active:scale-95 disabled:opacity-40"
-            >
-              {playing ? (
-                <Pause className="h-5 w-5 fill-current" />
-              ) : (
-                <Play className="ml-0.5 h-5 w-5 fill-current" />
-              )}
-            </button>
-            <button
-              onClick={onNext}
-              title="Siguiente en cola"
-              className="rounded-full p-2 text-white/75 transition hover:bg-white/10 hover:text-white"
-            >
-              <SkipForward className="h-5 w-5" />
-            </button>
+          {/* Center: Transport + Monospace Timecode */}
+          <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <EditorialTooltip label="Reiniciar / Anterior" side="top">
+                <button
+                  onClick={onPrev}
+                  aria-label="Reiniciar o anterior"
+                  className="p-2 text-white/60 transition hover:text-white"
+                >
+                  <SkipBack className="h-4 w-4" />
+                </button>
+              </EditorialTooltip>
+
+              <button
+                onClick={onTogglePlay}
+                disabled={!track}
+                aria-label={playing ? 'Pausar' : 'Reproducir'}
+                title="Reproducir / Pausar (Espacio)"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-black transition hover:scale-105 active:scale-95 disabled:opacity-35"
+              >
+                {playing ? (
+                  <Pause className="h-4 w-4 fill-current" />
+                ) : (
+                  <Play className="ml-0.5 h-4 w-4 fill-current" />
+                )}
+              </button>
+
+              <EditorialTooltip label="Siguiente en cola" side="top">
+                <button
+                  onClick={onNext}
+                  aria-label="Siguiente"
+                  className="p-2 text-white/60 transition hover:text-white"
+                >
+                  <SkipForward className="h-4 w-4" />
+                </button>
+              </EditorialTooltip>
+            </div>
+
+            <span className="hidden sm:inline font-mono text-[11px] tabular-nums text-white/45">
+              {formatTime(currentTime)} <span className="text-white/25">/</span> {formatTime(duration)}
+            </span>
           </div>
 
-          {/* Right: Vocal Guide + Tools */}
-          <div className="flex items-center gap-2">
-            {/* Apple Music Sing Vocal Guide Slider */}
+          {/* Right: Borderless Vocal Guide + Popover/Toggle Icons */}
+          <div className="flex flex-1 items-center justify-end gap-3">
+            {/* Inline borderless Vocal Guide */}
             <div
-              className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-1.5"
-              title="Control de Voz Guía: 0% quita la voz original, 100% voz completa"
+              className="flex items-center gap-2"
+              title="Voz guía: 0% quita la voz original, 100% voz completa"
             >
-              <Volume2 className="h-3.5 w-3.5 text-[#fa2d6d]" />
-              <span className="hidden xl:inline text-[11px] font-semibold text-white/75">Voz</span>
-              <input
-                type="range"
+              <Volume2 className="h-3.5 w-3.5 text-white/55" />
+              <EditorialSlider
+                value={Math.round(vocalGuide * 100)}
                 min={0}
                 max={100}
-                value={Math.round(vocalGuide * 100)}
-                onChange={(e) => onVocalGuideChange(Number(e.target.value) / 100)}
-                className="sing-slider w-20 sm:w-24"
+                step={1}
+                ariaLabel="Voz guía"
+                onValueChange={(val) => onVocalGuideChange(val / 100)}
+                className="w-20"
               />
-              <span className="w-7 text-right font-mono text-[11px] text-white/75">
+              <span className="w-8 font-mono text-[11px] tabular-nums text-white/50">
                 {Math.round(vocalGuide * 100)}%
               </span>
             </div>
 
-            <button
-              onClick={() => setOpenPopover(openPopover === 'tone' ? null : 'tone')}
-              title="Tono y Velocidad"
-              className={`flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-semibold transition ${
-                openPopover === 'tone' || pitchSemitones !== 0 || tempo !== 1
-                  ? 'bg-[#fa2d6d]/25 text-pink-200 ring-1 ring-pink-400/40'
-                  : 'bg-white/5 text-white/75 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <Sliders className="h-4 w-4" />
-              {pitchSemitones !== 0 && (
-                <span className="font-mono text-[11px]">
-                  {pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones}
-                </span>
-              )}
-            </button>
+            <div className="h-4 w-px bg-white/10" />
 
-            <button
-              onClick={() => setOpenPopover(openPopover === 'mic' ? null : 'mic')}
-              title="Micrófono y Efectos"
-              className={`rounded-xl p-2 transition ${
-                micActive
-                  ? 'bg-emerald-500/25 text-emerald-300 ring-1 ring-emerald-400/40'
-                  : 'bg-white/5 text-white/75 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              {micActive ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
-            </button>
+            <div className="flex items-center gap-1">
+              {/* Tone & Tempo Radix Popover */}
+              <Popover.Root>
+                <EditorialTooltip label="Tono y Velocidad" side="top">
+                  <Popover.Trigger asChild>
+                    <button
+                      aria-label="Tono y Velocidad"
+                      className={`relative flex items-center gap-1 p-2 transition ${
+                        toneActive ? 'text-white' : 'text-white/45 hover:text-white'
+                      }`}
+                    >
+                      <Sliders className="h-4 w-4" />
+                      {pitchSemitones !== 0 && (
+                        <span className="font-mono text-[11px] font-semibold">
+                          {pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones}
+                        </span>
+                      )}
+                      {toneActive && (
+                        <span className="absolute bottom-0.5 left-1/2 h-[3px] w-[3px] -translate-x-1/2 rounded-full bg-white" />
+                      )}
+                    </button>
+                  </Popover.Trigger>
+                </EditorialTooltip>
+                <Popover.Portal>
+                  <Popover.Content
+                    side="top"
+                    align="end"
+                    sideOffset={14}
+                    className="z-50 w-72 rounded-xl border border-white/[0.1] bg-[#0b0b0e]/95 p-4 text-white shadow-2xl backdrop-blur-2xl focus:outline-none"
+                  >
+                    <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                      <span className="text-[11px] font-semibold uppercase tracking-widest text-white/55">
+                        Tono y Velocidad
+                      </span>
+                      <button
+                        onClick={() => {
+                          onPitchChange(0);
+                          onTempoChange(1);
+                        }}
+                        className="flex items-center gap-1 text-[11px] font-medium text-white/60 transition hover:text-white"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Restablecer
+                      </button>
+                    </div>
 
-            <button
-              onClick={onToggleVisualizer}
-              title="Visualizador de audio"
-              className={`rounded-xl p-2 transition ${
-                showVisualizer ? 'bg-white/15 text-white' : 'bg-white/5 text-white/55 hover:bg-white/10'
-              }`}
-            >
-              <Activity className="h-4 w-4" />
-            </button>
+                    <div className="space-y-4 pt-3.5">
+                      <div>
+                        <div className="mb-2 flex items-center justify-between text-xs">
+                          <span className="text-white/70">Tono (Semitonos)</span>
+                          <span className="font-mono font-bold text-white">
+                            {pitchSemitones > 0 ? `+${pitchSemitones}` : pitchSemitones}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            onClick={() => onPitchChange(Math.max(-6, pitchSemitones - 1))}
+                            className="px-1.5 py-0.5 font-mono text-xs text-white/60 transition hover:text-white"
+                          >
+                            -1
+                          </button>
+                          <EditorialSlider
+                            value={pitchSemitones}
+                            min={-6}
+                            max={6}
+                            step={1}
+                            ariaLabel="Semitonos"
+                            onValueChange={onPitchChange}
+                            className="flex-1"
+                          />
+                          <button
+                            onClick={() => onPitchChange(Math.min(6, pitchSemitones + 1))}
+                            className="px-1.5 py-0.5 font-mono text-xs text-white/60 transition hover:text-white"
+                          >
+                            +1
+                          </button>
+                        </div>
+                      </div>
 
-            <button
-              onClick={onToggleVideoBg}
-              title="Video de fondo"
-              className={`rounded-xl p-2 transition ${
-                showVideoBackground
-                  ? 'bg-violet-500/25 text-violet-200 ring-1 ring-violet-400/40'
-                  : 'bg-white/5 text-white/55 hover:bg-white/10'
-              }`}
-            >
-              <Film className="h-4 w-4" />
-            </button>
+                      <div className="border-t border-white/[0.08] pt-3.5">
+                        <div className="mb-2 flex items-center justify-between text-xs">
+                          <span className="text-white/70">Velocidad (Tempo)</span>
+                          <span className="font-mono font-bold text-white">{tempo.toFixed(2)}x</span>
+                        </div>
+                        <EditorialSlider
+                          value={tempo}
+                          min={0.75}
+                          max={1.25}
+                          step={0.05}
+                          ariaLabel="Velocidad"
+                          onValueChange={onTempoChange}
+                          className="w-full"
+                        />
+                      </div>
+                    </div>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
 
-            <button
-              onClick={onToggleQueue}
-              title="Cola del Modo Fiesta"
-              className="relative rounded-xl bg-white/5 p-2 text-white/75 transition hover:bg-white/10 hover:text-white"
-            >
-              <ListMusic className="h-4 w-4" />
-              {queueCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#fa2d6d] px-1 text-[10px] font-bold text-white">
-                  {queueCount}
-                </span>
-              )}
-            </button>
+              {/* Mic & Effects Radix Popover */}
+              <Popover.Root>
+                <EditorialTooltip label="Micrófono y Efectos" side="top">
+                  <Popover.Trigger asChild>
+                    <button
+                      aria-label="Micrófono y Efectos"
+                      className={`relative p-2 transition ${
+                        micActive ? 'text-white' : 'text-white/45 hover:text-white'
+                      }`}
+                    >
+                      {micActive ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+                      {micActive && (
+                        <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                      )}
+                    </button>
+                  </Popover.Trigger>
+                </EditorialTooltip>
+                <Popover.Portal>
+                  <Popover.Content
+                    side="top"
+                    align="end"
+                    sideOffset={14}
+                    className="z-50 w-80 rounded-xl border border-white/[0.1] bg-[#0b0b0e]/95 p-4 text-white shadow-2xl backdrop-blur-2xl focus:outline-none"
+                  >
+                    <div className="flex items-center justify-between border-b border-white/[0.08] pb-3">
+                      <span className="text-[11px] font-semibold uppercase tracking-widest text-white/55">
+                        Micrófono y Efectos
+                      </span>
+                      <button
+                        onClick={onToggleMic}
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
+                          micActive
+                            ? 'bg-emerald-400/20 text-emerald-300'
+                            : 'bg-white text-black hover:bg-white/90'
+                        }`}
+                      >
+                        {micActive ? 'Encendido' : 'Encender'}
+                      </button>
+                    </div>
 
-            <button
-              onClick={onOpenPartyModal}
-              title="Conectar celulares por QR"
-              className="rounded-xl bg-white/5 p-2 text-white/75 transition hover:bg-white/10 hover:text-white"
-            >
-              <QrCode className="h-4 w-4" />
-            </button>
+                    <div className="divide-y divide-white/[0.08] text-xs">
+                      {micDevices.length > 0 && (
+                        <div className="py-3">
+                          <label className="mb-1 block text-[11px] text-white/50">
+                            Entrada de audio
+                          </label>
+                          <select
+                            value={selectedMicId}
+                            onChange={(e) => onSelectMic(e.target.value)}
+                            className="w-full border-b border-white/15 bg-transparent py-1.5 text-xs text-white outline-none focus:border-white"
+                          >
+                            {micDevices.map((d, idx) => (
+                              <option
+                                key={d.deviceId || idx}
+                                value={d.deviceId}
+                                className="bg-[#0b0b0e] text-white"
+                              >
+                                {d.label || `Micrófono ${idx + 1}`}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
 
-            <button
-              onClick={onToggleFullscreen}
-              title="Pantalla completa (F11)"
-              className="rounded-xl bg-white/5 p-2 text-white/75 transition hover:bg-white/10 hover:text-white"
-            >
-              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            </button>
+                      <div className="space-y-3 py-3.5">
+                        <div>
+                          <div className="mb-1.5 flex justify-between text-white/70">
+                            <span>Volumen de retorno</span>
+                            <span className="font-mono">{Math.round(micVolume * 100)}%</span>
+                          </div>
+                          <EditorialSlider
+                            value={micVolume}
+                            min={0}
+                            max={1.4}
+                            step={0.05}
+                            ariaLabel="Volumen de retorno"
+                            onValueChange={onMicVolumeChange}
+                            className="w-full"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="mb-1.5 flex justify-between text-white/70">
+                            <span>Reverb de estudio</span>
+                            <span className="font-mono">{Math.round(reverbAmount * 100)}%</span>
+                          </div>
+                          <EditorialSlider
+                            value={reverbAmount}
+                            min={0}
+                            max={1}
+                            step={0.05}
+                            ariaLabel="Reverb de estudio"
+                            onValueChange={onReverbChange}
+                            className="w-full"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="mb-1.5 flex justify-between text-white/70">
+                            <span>Eco vocal</span>
+                            <span className="font-mono">{Math.round(echoAmount * 100)}%</span>
+                          </div>
+                          <EditorialSlider
+                            value={echoAmount}
+                            min={0}
+                            max={0.8}
+                            step={0.05}
+                            ariaLabel="Eco vocal"
+                            onValueChange={onEchoChange}
+                            className="w-full"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-3 pt-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <div className="font-medium text-white/85">Escucharme en bocinas</div>
+                            <div className="text-[10px] text-amber-300/75">
+                              Usa audífonos para evitar acople
+                            </div>
+                          </div>
+                          <EditorialSwitch
+                            checked={micMonitor}
+                            onCheckedChange={() => onToggleMicMonitor()}
+                            ariaLabel="Escucharme en bocinas"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="flex items-center gap-1.5 font-medium text-white/85">
+                            <Trophy className="h-3.5 w-3.5 text-white/60" />
+                            Puntaje y detector de tono
+                          </span>
+                          <EditorialSwitch
+                            checked={showPitchOverlay}
+                            onCheckedChange={() => onTogglePitchOverlay()}
+                            ariaLabel="Puntaje y detector de tono"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </Popover.Content>
+                </Popover.Portal>
+              </Popover.Root>
+
+              <EditorialTooltip label="Visualizador de audio" side="top">
+                <button
+                  onClick={onToggleVisualizer}
+                  aria-label="Visualizador"
+                  className={`relative p-2 transition ${
+                    showVisualizer ? 'text-white' : 'text-white/45 hover:text-white'
+                  }`}
+                >
+                  <Activity className="h-4 w-4" />
+                  {showVisualizer && (
+                    <span className="absolute bottom-0.5 left-1/2 h-[3px] w-[3px] -translate-x-1/2 rounded-full bg-white" />
+                  )}
+                </button>
+              </EditorialTooltip>
+
+              <EditorialTooltip label="Video de fondo" side="top">
+                <button
+                  onClick={onToggleVideoBg}
+                  aria-label="Video de fondo"
+                  className={`relative p-2 transition ${
+                    showVideoBackground ? 'text-white' : 'text-white/45 hover:text-white'
+                  }`}
+                >
+                  <Film className="h-4 w-4" />
+                  {showVideoBackground && (
+                    <span className="absolute bottom-0.5 left-1/2 h-[3px] w-[3px] -translate-x-1/2 rounded-full bg-white" />
+                  )}
+                </button>
+              </EditorialTooltip>
+
+              <EditorialTooltip label="Cola Fiesta" side="top">
+                <button
+                  onClick={onToggleQueue}
+                  aria-label="Cola Fiesta"
+                  className="relative p-2 text-white/45 transition hover:text-white"
+                >
+                  <ListMusic className="h-4 w-4" />
+                  {queueCount > 0 && (
+                    <span className="absolute right-0.5 top-0.5 flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-white px-1 font-mono text-[9px] font-bold text-black">
+                      {queueCount}
+                    </span>
+                  )}
+                </button>
+              </EditorialTooltip>
+
+              <EditorialTooltip label="Conectar celulares por QR" side="top">
+                <button
+                  onClick={onOpenPartyModal}
+                  aria-label="Modo Fiesta QR"
+                  className="p-2 text-white/45 transition hover:text-white"
+                >
+                  <QrCode className="h-4 w-4" />
+                </button>
+              </EditorialTooltip>
+
+              <EditorialTooltip label="Pantalla completa (F11)" side="top">
+                <button
+                  onClick={onToggleFullscreen}
+                  aria-label="Pantalla completa"
+                  className="p-2 text-white/45 transition hover:text-white"
+                >
+                  {isFullscreen ? (
+                    <Minimize2 className="h-4 w-4" />
+                  ) : (
+                    <Maximize2 className="h-4 w-4" />
+                  )}
+                </button>
+              </EditorialTooltip>
+            </div>
           </div>
         </div>
-      </div>
+      </footer>
     </div>
   );
 };

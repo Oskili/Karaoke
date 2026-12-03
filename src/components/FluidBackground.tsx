@@ -9,6 +9,7 @@ interface FluidBackgroundProps {
   currentTime: number;
   playing: boolean;
   tempo: number;
+  hasTrack?: boolean;
 }
 
 export const FluidBackground: React.FC<FluidBackgroundProps> = ({
@@ -19,6 +20,7 @@ export const FluidBackground: React.FC<FluidBackgroundProps> = ({
   currentTime,
   playing,
   tempo,
+  hasTrack = false,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -41,30 +43,41 @@ export const FluidBackground: React.FC<FluidBackgroundProps> = ({
     }
   }, [currentTime, videoUrl, showVideoBackground]);
 
-  const pulseScale = 1 + bassEnergy * 0.16;
+  const pulseScale = 1 + bassEnergy * 0.14;
+  const primaryColors: [string, string, string, string] = hasTrack
+    ? palette
+    : ['#26262c', '#16161a', '#2e2e36', '#121216'];
 
   return (
-    <div className="fixed inset-0 -z-10 overflow-hidden bg-[#07070c]">
-      {/* Fluid Apple Music Sing style color orbs */}
+    <div className="fixed inset-0 -z-10 overflow-hidden bg-[#050506]">
+      {/* Album cover-art ambient orbs (monochrome charcoal mist when idle) */}
       <div
         className="absolute inset-0 transition-transform duration-150 ease-out"
         style={{ transform: `scale(${pulseScale})` }}
       >
         <div
-          className="orb-1 absolute -top-[20%] -left-[12%] h-[68vh] w-[68vw] rounded-full opacity-55 blur-[110px] transition-colors duration-1000"
-          style={{ background: palette[0] }}
+          className={`orb-1 absolute -top-[20%] -left-[12%] h-[68vh] w-[68vw] rounded-full blur-[125px] transition-all duration-1000 ${
+            hasTrack ? 'opacity-45' : 'opacity-30'
+          }`}
+          style={{ background: primaryColors[0] }}
         />
         <div
-          className="orb-2 absolute -bottom-[22%] -right-[10%] h-[72vh] w-[66vw] rounded-full opacity-50 blur-[120px] transition-colors duration-1000"
-          style={{ background: palette[1] }}
+          className={`orb-2 absolute -bottom-[22%] -right-[10%] h-[72vh] w-[66vw] rounded-full blur-[130px] transition-all duration-1000 ${
+            hasTrack ? 'opacity-40' : 'opacity-25'
+          }`}
+          style={{ background: primaryColors[1] }}
         />
         <div
-          className="orb-3 absolute top-[18%] right-[12%] h-[52vh] w-[48vw] rounded-full opacity-40 blur-[110px] transition-colors duration-1000"
-          style={{ background: palette[2] }}
+          className={`orb-3 absolute top-[18%] right-[12%] h-[52vh] w-[48vw] rounded-full blur-[120px] transition-all duration-1000 ${
+            hasTrack ? 'opacity-35' : 'opacity-25'
+          }`}
+          style={{ background: primaryColors[2] }}
         />
         <div
-          className="orb-1 absolute bottom-[12%] left-[18%] h-[44vh] w-[44vw] rounded-full opacity-35 blur-[100px] transition-colors duration-1000"
-          style={{ background: palette[3] }}
+          className={`orb-1 absolute bottom-[12%] left-[18%] h-[44vh] w-[44vw] rounded-full blur-[110px] transition-all duration-1000 ${
+            hasTrack ? 'opacity-30' : 'opacity-20'
+          }`}
+          style={{ background: primaryColors[3] }}
         />
       </div>
 
@@ -75,18 +88,21 @@ export const FluidBackground: React.FC<FluidBackgroundProps> = ({
           src={videoUrl}
           muted
           playsInline
-          className="absolute inset-0 h-full w-full object-cover opacity-30 transition-opacity duration-700"
+          className="absolute inset-0 h-full w-full object-cover opacity-28 transition-opacity duration-700"
         />
       )}
 
-      {/* Subtle glass vignette & grain overlay for crisp lyric contrast */}
+      {/* Deep editorial vignette */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 45%, rgba(8,8,14,0.22) 0%, rgba(7,7,12,0.68) 72%, rgba(5,5,9,0.88) 100%)',
+            'radial-gradient(circle at 50% 45%, rgba(5,5,6,0.22) 0%, rgba(5,5,6,0.72) 72%, rgba(5,5,6,0.92) 100%)',
         }}
       />
+
+      {/* Fine editorial film grain */}
+      <div className="editorial-grain absolute inset-0" />
     </div>
   );
 };

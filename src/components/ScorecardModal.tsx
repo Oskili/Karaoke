@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
 import { Award, RotateCcw, SkipForward, Sparkles, X } from 'lucide-react';
 import { QueueItem, ScoreSummary, Track } from '../types/karaoke';
 
@@ -12,11 +13,11 @@ interface ScorecardModalProps {
   onClose: () => void;
 }
 
-const GRADE_STYLE: Record<ScoreSummary['grade'], { gradient: string; label: string }> = {
-  S: { gradient: 'from-amber-300 via-pink-400 to-violet-400', label: '¡Estrella Absoluta!' },
-  A: { gradient: 'from-emerald-300 to-cyan-400', label: '¡Increíble interpretación!' },
-  B: { gradient: 'from-sky-300 to-indigo-400', label: '¡Muy buen ritmo!' },
-  C: { gradient: 'from-rose-300 to-orange-300', label: '¡Gran energía en el escenario!' },
+const GRADE_LABEL: Record<ScoreSummary['grade'], string> = {
+  S: '¡Estrella Absoluta!',
+  A: '¡Increíble interpretación!',
+  B: '¡Muy buen ritmo!',
+  C: '¡Gran energía en el escenario!',
 };
 
 export const ScorecardModal: React.FC<ScorecardModalProps> = ({
@@ -46,80 +47,92 @@ export const ScorecardModal: React.FC<ScorecardModalProps> = ({
     return () => clearInterval(id);
   }, [open, nextInQueue, onPlayNext]);
 
-  if (!open || !track || !summary) return null;
-
-  const gradeInfo = GRADE_STYLE[summary.grade];
+  if (!track || !summary) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md">
-      <div className="relative w-full max-w-md rounded-3xl border border-white/15 bg-[#12121b]/95 p-7 text-center shadow-2xl">
-        <button
-          onClick={onClose}
-          className="absolute right-4 top-4 rounded-xl p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
-        >
-          <X className="h-5 w-5" />
-        </button>
-
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white/10">
-          <Award className="h-6 w-6 text-amber-300" />
-        </div>
-        <h3 className="text-sm font-semibold uppercase tracking-widest text-white/55">
-          Presentación Finalizada
-        </h3>
-        <div className="mt-1 truncate text-lg font-extrabold text-white">{track.title}</div>
-
-        {/* Big Grade */}
-        <div
-          className={`my-5 bg-gradient-to-br ${gradeInfo.gradient} bg-clip-text text-7xl font-black tracking-tight text-transparent drop-shadow`}
-        >
-          {summary.grade}
-        </div>
-        <p className="flex items-center justify-center gap-1.5 text-sm font-bold text-white/90">
-          <Sparkles className="h-4 w-4 text-amber-300" />
-          {gradeInfo.label}
-        </p>
-
-        {/* Stats */}
-        <div className="mt-5 grid grid-cols-3 gap-2.5">
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-            <div className="text-[11px] text-white/50">Puntaje</div>
-            <div className="mt-0.5 font-mono text-base font-extrabold text-white">
-              {summary.totalScore.toLocaleString('es-MX')}
-            </div>
-          </div>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-            <div className="text-[11px] text-white/50">Afinación</div>
-            <div className="mt-0.5 font-mono text-base font-extrabold text-emerald-300">
-              {summary.accuracyPct}%
-            </div>
-          </div>
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
-            <div className="text-[11px] text-white/50">Racha Máx.</div>
-            <div className="mt-0.5 font-mono text-base font-extrabold text-[#fa2d6d]">
-              {summary.maxCombo}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-6 flex flex-col gap-2.5">
-          {nextInQueue && (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/[0.1] bg-[#0a0a0c]/95 p-7 text-center text-white shadow-2xl backdrop-blur-2xl focus:outline-none">
+          <Dialog.Close asChild>
             <button
-              onClick={onPlayNext}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#fa2d6d] to-[#7c3aed] py-3 text-sm font-bold text-white shadow-lg"
+              aria-label="Cerrar"
+              className="absolute right-4 top-4 p-1.5 text-white/45 transition hover:text-white"
             >
-              <SkipForward className="h-4 w-4" />
-              Siguiente ({nextInQueue.singerName}): {nextInQueue.title} · {countdown}s
+              <X className="h-5 w-5" />
             </button>
-          )}
-          <button
-            onClick={onReplay}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/10 py-3 text-sm font-semibold text-white hover:bg-white/15"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Cantar de nuevo
-          </button>
-        </div>
-      </div>
-    </div>
+          </Dialog.Close>
+
+          <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-white/80">
+            <Award className="h-4 w-4" />
+          </div>
+          <Dialog.Title className="text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">
+            Presentación Finalizada
+          </Dialog.Title>
+          <Dialog.Description className="mt-1 truncate text-base font-bold text-white">
+            {track.title}
+          </Dialog.Description>
+
+          {/* Editorial Serif Grade */}
+          <div className="my-4 font-serif text-8xl italic leading-none tracking-tight text-white">
+            {summary.grade}
+          </div>
+          <p className="flex items-center justify-center gap-1.5 text-xs font-medium text-white/75">
+            <Sparkles className="h-3.5 w-3.5 text-white/70" />
+            {GRADE_LABEL[summary.grade]}
+          </p>
+
+          {/* Hairline-Divided 3-Column Metrics Strip (zero inner boxes) */}
+          <div className="mt-6 grid grid-cols-3 divide-x divide-white/[0.08] border-y border-white/[0.08] py-4">
+            <div className="px-2">
+              <div className="text-[10px] uppercase tracking-wider text-white/45">Puntaje</div>
+              <div className="mt-1 font-mono text-base font-bold text-white">
+                {summary.totalScore.toLocaleString('es-MX')}
+              </div>
+            </div>
+            <div className="px-2">
+              <div className="text-[10px] uppercase tracking-wider text-white/45">Afinación</div>
+              <div className="mt-1 font-mono text-base font-bold text-emerald-300">
+                {summary.accuracyPct}%
+              </div>
+            </div>
+            <div className="px-2">
+              <div className="text-[10px] uppercase tracking-wider text-white/45">Racha Máx.</div>
+              <div className="mt-1 font-mono text-base font-bold text-white">
+                {summary.maxCombo}
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-3">
+            {nextInQueue && (
+              <button
+                onClick={onPlayNext}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-white py-2.5 text-xs font-bold text-black transition hover:scale-[1.02]"
+              >
+                <SkipForward className="h-3.5 w-3.5" />
+                Siguiente ({nextInQueue.singerName}): {nextInQueue.title} · {countdown}s
+              </button>
+            )}
+            <button
+              onClick={onReplay}
+              className={`flex w-full items-center justify-center gap-2 rounded-full py-2.5 text-xs font-bold transition ${
+                nextInQueue
+                  ? 'border border-white/20 text-white hover:border-white'
+                  : 'bg-white text-black hover:scale-[1.02]'
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Cantar de nuevo
+            </button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 };

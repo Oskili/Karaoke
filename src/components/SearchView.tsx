@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion } from 'framer-motion';
 import { Loader2, Play, Plus, Search, Sparkles } from 'lucide-react';
 import { SearchResult } from '../types/karaoke';
 import { formatTime } from '../utils/lrcParser';
@@ -43,83 +44,83 @@ export const SearchView: React.FC<SearchViewProps> = ({ onPlayResult, onAddToQue
   };
 
   return (
-    <div className="mx-auto flex h-full max-w-5xl flex-col overflow-hidden px-6 py-6">
-      <div className="mb-5">
-        <h2 className="text-2xl font-extrabold tracking-tight text-white">Buscar Canción</h2>
-        <p className="mt-1 text-sm text-white/60">
+    <div className="mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden px-8 py-7">
+      <div className="mb-6">
+        <h2 className="font-serif text-4xl italic tracking-tight text-white">Buscar</h2>
+        <p className="mt-1 text-xs text-white/50">
           Busca cualquier canción, artista o pega un enlace directo de YouTube.
         </p>
       </div>
 
-      {/* Search Form */}
+      {/* Borderless Underline Search Bar */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
           executeSearch(query);
         }}
-        className="flex flex-col gap-3 sm:flex-row sm:items-center"
+        className="flex items-center gap-3 border-b border-white/15 py-3 transition-colors focus-within:border-white"
       >
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/45" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ej. Luis Miguel La Incondicional, Bohemian Rhapsody, o URL..."
-            className="w-full rounded-2xl border border-white/15 bg-white/10 py-3.5 pl-12 pr-4 text-sm text-white placeholder-white/40 backdrop-blur-xl outline-none transition focus:border-[#fa2d6d]/60 focus:bg-white/12"
-          />
-        </div>
-
+        <Search className="h-5 w-5 shrink-0 text-white/40" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Luis Miguel La Incondicional, Bohemian Rhapsody, o URL..."
+          className="min-w-0 flex-1 bg-transparent text-base text-white placeholder-white/35 outline-none sm:text-lg"
+        />
         <button
           type="submit"
           disabled={loading}
-          className="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#fa2d6d] to-[#7c3aed] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-pink-500/20 transition hover:scale-[1.02] disabled:opacity-60"
+          className="flex shrink-0 items-center gap-2 rounded-full bg-white px-5 py-2 text-xs font-bold text-black transition hover:scale-[1.02] disabled:opacity-50"
         >
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
-          Buscar
+          {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Buscar'}
         </button>
       </form>
 
-      {/* Mode Selector Pills */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-full border border-white/12 bg-black/35 p-1 backdrop-blur-xl">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('original');
-              if (query.trim()) executeSearch(query, 'original');
-            }}
-            className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-              mode === 'original' ? 'bg-white text-black' : 'text-white/65 hover:text-white'
-            }`}
-          >
-            Canción Original (con voz guía + IA)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('karaoke');
-              if (query.trim()) executeSearch(query, 'karaoke');
-            }}
-            className={`flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition ${
-              mode === 'karaoke'
-                ? 'bg-gradient-to-r from-[#fa2d6d] to-[#7c3aed] text-white'
-                : 'text-white/65 hover:text-white'
-            }`}
-          >
-            <Sparkles className="h-3 w-3" />
-            Versión Karaoke / Instrumental
-          </button>
-        </div>
+      {/* Underline Mode Tabs */}
+      <div className="mt-4 flex items-center gap-6 border-b border-white/[0.07]">
+        {[
+          { id: 'original' as const, label: 'Canción Original (voz guía + IA)', icon: null },
+          {
+            id: 'karaoke' as const,
+            label: 'Versión Karaoke / Instrumental',
+            icon: <Sparkles className="h-3 w-3" />,
+          },
+        ].map((item) => {
+          const active = mode === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setMode(item.id);
+                if (query.trim()) executeSearch(query, item.id);
+              }}
+              className={`relative flex items-center gap-1.5 pb-2.5 text-xs font-semibold transition ${
+                active ? 'text-white' : 'text-white/45 hover:text-white/80'
+              }`}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+              {active && (
+                <motion.span
+                  layoutId="search-mode-underline"
+                  transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-white"
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Quick Genre Chips */}
+      {/* Minimal Genre Shortcuts */}
       {results.length === 0 && !loading && (
-        <div className="mt-6">
-          <div className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-white/45">
-            Sugerencias rápidas
+        <div className="mt-8">
+          <div className="mb-3 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/35">
+            Sugerencias
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-x-6 gap-y-2.5">
             {GENRE_SHORTCUTS.map((chip) => (
               <button
                 key={chip}
@@ -127,7 +128,7 @@ export const SearchView: React.FC<SearchViewProps> = ({ onPlayResult, onAddToQue
                   setQuery(chip);
                   executeSearch(chip);
                 }}
-                className="rounded-full border border-white/12 bg-white/8 px-3.5 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/15 hover:text-white"
+                className="border-b border-transparent pb-0.5 text-sm text-white/55 transition hover:border-white/50 hover:text-white"
               >
                 {chip}
               </button>
@@ -137,61 +138,73 @@ export const SearchView: React.FC<SearchViewProps> = ({ onPlayResult, onAddToQue
       )}
 
       {error && (
-        <div className="mt-5 rounded-2xl border border-red-400/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">
-          {error}
-        </div>
+        <div className="mt-5 border-l-2 border-rose-400 pl-3 text-sm text-rose-200">{error}</div>
       )}
 
-      {/* Results List */}
-      <div className="mt-5 flex-1 overflow-y-auto pr-1">
+      {/* Open Full-Width Vertical Results List */}
+      <div className="mt-4 flex-1 overflow-y-auto pr-1">
         {loading ? (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="divide-y divide-white/[0.06]">
             {[...Array(6)].map((_, i) => (
-              <div
-                key={i}
-                className="h-20 animate-pulse rounded-2xl border border-white/10 bg-white/5"
-              />
+              <div key={i} className="flex items-center gap-4 py-3.5">
+                <div className="h-3 w-5 animate-pulse bg-white/10" />
+                <div className="h-11 w-16 animate-pulse rounded-md bg-white/10" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-1/3 animate-pulse bg-white/10" />
+                  <div className="h-2.5 w-1/4 animate-pulse bg-white/[0.06]" />
+                </div>
+              </div>
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {results.map((item) => (
+          <div className="divide-y divide-white/[0.06]">
+            {results.map((item, idx) => (
               <div
                 key={item.id}
-                className="group flex items-center gap-3.5 rounded-2xl border border-white/10 bg-white/[0.06] p-3 backdrop-blur-xl transition hover:border-white/25 hover:bg-white/[0.11]"
+                className="group flex items-center gap-4 px-2 py-3 transition hover:bg-white/[0.04]"
               >
-                <div className="relative h-16 w-24 shrink-0 overflow-hidden rounded-xl bg-black/40">
-                  <img
-                    src={item.thumbnail}
-                    alt={item.title}
-                    className="h-full w-full object-cover"
-                  />
-                  {item.duration > 0 && (
-                    <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">
-                      {formatTime(item.duration)}
-                    </span>
-                  )}
-                </div>
+                <span className="w-6 shrink-0 font-mono text-xs tabular-nums text-white/30">
+                  {String(idx + 1).padStart(2, '0')}
+                </span>
+
+                <img
+                  src={item.thumbnail}
+                  alt={item.title}
+                  className="h-11 w-16 shrink-0 rounded-md bg-white/[0.05] object-cover"
+                />
 
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-bold text-white">{item.title}</div>
-                  <div className="truncate text-xs text-white/60">{item.artist}</div>
-                  <div className="mt-1 truncate text-[11px] text-white/40">{item.channel}</div>
+                  <div className="truncate text-sm font-semibold text-white">{item.title}</div>
+                  <div className="mt-0.5 flex items-center gap-2 truncate text-xs text-white/45">
+                    <span className="truncate">{item.artist}</span>
+                    {item.channel && item.channel !== item.artist && (
+                      <>
+                        <span className="text-white/25">·</span>
+                        <span className="truncate">{item.channel}</span>
+                      </>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                {item.duration > 0 && (
+                  <span className="hidden shrink-0 font-mono text-xs tabular-nums text-white/40 sm:inline">
+                    {formatTime(item.duration)}
+                  </span>
+                )}
+
+                <div className="flex shrink-0 items-center gap-2">
                   <button
                     onClick={() => onAddToQueue(item)}
                     title="Agregar a la cola"
-                    className="rounded-xl border border-white/15 bg-white/10 p-2 text-white/85 transition hover:bg-white/20"
+                    className="p-2 text-white/45 transition hover:text-white"
                   >
                     <Plus className="h-4 w-4" />
                   </button>
                   <button
                     onClick={() => onPlayResult(item)}
-                    className="flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-black transition hover:scale-105"
+                    className="flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-bold text-black transition hover:scale-105"
                   >
-                    <Play className="h-3.5 w-3.5 fill-current" />
+                    <Play className="h-3 w-3 fill-current" />
                     Cantar
                   </button>
                 </div>

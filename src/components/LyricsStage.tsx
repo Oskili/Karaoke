@@ -1,6 +1,8 @@
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
-import { FileAudio, Mic2, Music2, QrCode, Search, SlidersHorizontal } from 'lucide-react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { FileAudio, Music2, QrCode, Search, SlidersHorizontal } from 'lucide-react';
 import { LyricLine, Track } from '../types/karaoke';
+
+const VISUAL_LEAD_SEC = 0.14;
 
 interface LyricsStageProps {
   track: Track | null;
@@ -53,28 +55,35 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
     }
   }, [activeIndex]);
 
-  useLayoutEffect(() => {
-    const activeLine = activeIndex >= 0 ? lines[activeIndex] : undefined;
-    if (!activeLine) return;
+  const paintWords = useCallback(
+    (rawTime: number) => {
+      const activeLine = activeIndex >= 0 ? lines[activeIndex] : undefined;
+      if (!activeLine) return;
 
-    activeWordRefs.current.length = activeLine.words.length;
-
-    const paintWords = (t: number) => {
+      activeWordRefs.current.length = activeLine.words.length;
+      const t = rawTime + offsetSec + VISUAL_LEAD_SEC;
       const words = activeLine.words;
+
       for (let i = 0; i < words.length; i++) {
         const el = activeWordRefs.current[i];
         if (!el) continue;
         const word = words[i];
-        const dur = Math.max(0.08, word.endTime - word.time);
-        const overlap = Math.min(0.045, dur * 0.12);
+        const dur = Math.max(0.06, word.endTime - word.time);
+        const overlap = Math.min(0.035, dur * 0.1);
         const start = word.time - overlap * 0.5;
         const span = dur + overlap;
         const raw = (t - start) / span;
         const p = raw <= 0 ? 0 : raw >= 1 ? 1 : raw;
+        const eased = p <= 0 ? 0 : p >= 1 ? 1 : Math.pow(p, 0.88);
 
-        const bgX = (1 - p) * 100;
-        const lift = -Math.sin(p * Math.PI) * 2.2;
-        const glow = p <= 0 ? 0 : p < 0.7 ? (p / 0.7) * 0.36 : 0.36 - ((p - 0.7) / 0.3) * 0.1;
+        const bgX = 95 - eased * 89;
+        const lift = -Math.sin(eased * Math.PI) * 2.2;
+        const glow =
+          eased <= 0
+            ? 0
+            : eased < 0.7
+              ? (eased / 0.7) * 0.36
+              : 0.36 - ((eased - 0.7) / 0.3) * 0.1;
 
         el.style.backgroundPosition = `${bgX.toFixed(2)}% 0%`;
         el.style.transform =
@@ -82,61 +91,78 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         el.style.filter =
           glow > 0.01 ? `drop-shadow(0 0 14px rgba(255, 255, 255, ${glow.toFixed(3)}))` : 'none';
       }
-    };
+    },
+    [activeIndex, lines, offsetSec]
+  );
 
-    paintWords(getPreciseTime() + offsetSec);
+  // Continuous 60fps word sweep loop while playing (decoupled from effectiveTime to avoid RAF churn)
+  useLayoutEffect(() => {
+    const activeLine = activeIndex >= 0 ? lines[activeIndex] : undefined;
+    if (!activeLine) return;
+
+    paintWords(getPreciseTime());
 
     if (!playing) return;
 
     let rafId = 0;
     const tick = () => {
-      paintWords(getPreciseTime() + offsetSec);
+      paintWords(getPreciseTime());
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [activeIndex, lines, offsetSec, effectiveTime, playing, getPreciseTime]);
+  }, [activeIndex, lines, offsetSec, playing, getPreciseTime, paintWords]);
+
+  // Immediate repaint when scrubbing while paused
+  useLayoutEffect(() => {
+    if (playing) return;
+    paintWords(getPreciseTime());
+  }, [playing, effectiveTime, getPreciseTime, paintWords]);
 
   // Welcome state when no song is loaded
   if (!track && !loadingStatus) {
     return (
       <div className="flex h-full flex-col items-center justify-center px-8 text-center">
-        <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-gradient-to-br from-[#fa2d6d] via-[#9333ea] to-[#3b82f6] shadow-2xl shadow-pink-500/30">
-          <Mic2 className="h-10 w-10 text-white" />
+        <div className="mb-3 text-[11px] font-semibold uppercase tracking-[0.28em] text-white/40">
+          AuraSing · Estudio de Karaoke
         </div>
-        <h1 className="bg-gradient-to-b from-white to-white/75 bg-clip-text text-5xl font-extrabold tracking-tight text-transparent">
+
+        <h1 className="font-serif text-7xl italic tracking-tight text-white sm:text-8xl">
           AuraSing
         </h1>
-        <p className="mt-3 max-w-lg text-base text-white/70">
+
+        <p className="mt-4 max-w-md text-sm leading-relaxed text-white/50">
           Canta cualquier canción al instante. Busca en YouTube, arrastra un archivo MP3/MP4 o invita a tus amigos desde su celular.
         </p>
 
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
           <button
             onClick={onOpenSearch}
-            className="flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#fa2d6d] to-[#7c3aed] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-pink-500/25 transition hover:scale-[1.03] active:scale-[0.98]"
+            className="flex items-center gap-2 rounded-full bg-white px-6 py-3 text-xs font-bold uppercase tracking-wider text-black transition hover:scale-[1.03] active:scale-[0.98]"
           >
-            <Search className="h-4 w-4" />
-            Buscar cualquier canción
+            <Search className="h-3.5 w-3.5" />
+            Buscar canción
           </button>
+
           <button
             onClick={onOpenLocalFile}
-            className="flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white backdrop-blur-xl transition hover:bg-white/15"
+            className="flex items-center gap-2 border-b border-white/25 px-1 py-2 text-xs font-semibold text-white/75 transition hover:border-white hover:text-white"
           >
-            <FileAudio className="h-4 w-4" />
-            Abrir MP3 / MP4 local
+            <FileAudio className="h-3.5 w-3.5" />
+            Archivo local
           </button>
+
           <button
             onClick={onOpenPartyModal}
-            className="flex items-center gap-2.5 rounded-2xl border border-white/15 bg-white/10 px-5 py-3.5 text-sm font-semibold text-white backdrop-blur-xl transition hover:bg-white/15"
+            className="flex items-center gap-2 border-b border-white/25 px-1 py-2 text-xs font-semibold text-white/75 transition hover:border-white hover:text-white"
           >
-            <QrCode className="h-4 w-4" />
-            Modo Fiesta (QR)
+            <QrCode className="h-3.5 w-3.5" />
+            Modo Fiesta
           </button>
         </div>
 
-        <p className="mt-8 text-xs text-white/40">
-          Consejo: también puedes arrastrar cualquier archivo de audio, video o letra (.lrc) directamente a esta ventana.
+        <p className="mt-10 text-[11px] text-white/35">
+          También puedes arrastrar un archivo de audio, video o letra (.lrc) directamente a esta ventana.
         </p>
       </div>
     );
@@ -146,9 +172,9 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
   if (loadingStatus) {
     return (
       <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-        <div className="h-14 w-14 animate-spin rounded-full border-4 border-white/15 border-t-[#fa2d6d]" />
-        <p className="mt-5 text-lg font-semibold text-white">{loadingStatus}</p>
-        <p className="mt-1 text-sm text-white/55">Preparando audio y letras sincronizadas...</p>
+        <div className="h-10 w-10 animate-spin rounded-full border-2 border-white/15 border-t-white" />
+        <p className="mt-5 text-base font-semibold text-white">{loadingStatus}</p>
+        <p className="mt-1 text-xs text-white/45">Preparando audio y letras sincronizadas...</p>
       </div>
     );
   }
@@ -164,64 +190,64 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
 
   return (
     <div className="group relative flex h-full flex-col overflow-hidden">
-      {/* Top Song Banner + Quick Sync Pill */}
+      {/* Borderless Top Track Strip + Inline Micro-Controls */}
       {track && (
-        <div className="flex items-center justify-between px-8 pt-4 pb-2">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="flex items-center justify-between gap-4 px-8 pb-2 pt-4">
+          <div className="flex min-w-0 items-center gap-3">
             {track.thumbnail ? (
               <img
                 src={track.thumbnail}
                 alt={track.title}
-                className="h-11 w-11 rounded-xl object-cover shadow-lg ring-1 ring-white/15"
+                className="h-10 w-10 shrink-0 rounded-md object-cover shadow-lg"
               />
             ) : (
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 ring-1 ring-white/15">
-                <Music2 className="h-5 w-5 text-white/70" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-white/[0.07]">
+                <Music2 className="h-4 w-4 text-white/60" />
               </div>
             )}
             <div className="min-w-0">
-              <div className="truncate text-sm font-bold text-white">{track.title}</div>
-              <div className="truncate text-xs text-white/60">{track.artist}</div>
+              <div className="truncate text-sm font-semibold text-white">{track.title}</div>
+              <div className="truncate text-xs text-white/50">{track.artist}</div>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-xs text-white/75 opacity-75 backdrop-blur-xl transition group-hover:opacity-100">
+          <div className="flex shrink-0 items-center gap-2 text-[11px] text-white/75 opacity-40 transition-opacity duration-200 group-hover:opacity-100 hover:opacity-100">
             <button
               onClick={() => onAdjustFontScale(-0.1)}
               title="Reducir tamaño de letra"
-              className="rounded-full px-1.5 py-0.5 font-bold hover:bg-white/15"
+              className="px-1 py-0.5 font-semibold text-white/65 transition hover:text-white"
             >
               A-
             </button>
             <button
               onClick={() => onAdjustFontScale(0.1)}
               title="Aumentar tamaño de letra"
-              className="rounded-full px-1.5 py-0.5 font-bold hover:bg-white/15"
+              className="px-1 py-0.5 font-semibold text-white/65 transition hover:text-white"
             >
               A+
             </button>
-            <span className="mx-0.5 h-3 w-px bg-white/15" />
+            <span className="text-white/25">·</span>
             <button
               onClick={() => onAdjustOffset(-0.1)}
-              title="Adelantar letra 0.1s"
-              className="rounded-full px-2 py-0.5 hover:bg-white/15"
+              title="Retrasar letra 0.1s"
+              className="px-1 py-0.5 font-mono text-white/65 transition hover:text-white"
             >
               -0.1s
             </button>
-            <span className="font-mono text-[11px] text-white/60">
+            <span className="font-mono text-white/50">
               {offsetSec >= 0 ? `+${offsetSec.toFixed(1)}s` : `${offsetSec.toFixed(1)}s`}
             </span>
             <button
               onClick={() => onAdjustOffset(0.1)}
-              title="Retrasar letra 0.1s"
-              className="rounded-full px-2 py-0.5 hover:bg-white/15"
+              title="Adelantar letra 0.1s"
+              className="px-1 py-0.5 font-mono text-white/65 transition hover:text-white"
             >
               +0.1s
             </button>
-            <span className="mx-1 h-3 w-px bg-white/15" />
+            <span className="text-white/25">·</span>
             <button
               onClick={onOpenLyricsModal}
-              className="flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-white hover:bg-white/15"
+              className="flex items-center gap-1 border-b border-transparent px-0.5 py-0.5 font-medium text-white/80 transition hover:border-white/50 hover:text-white"
             >
               <SlidersHorizontal className="h-3 w-3" />
               Letra
@@ -230,16 +256,18 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
         </div>
       )}
 
-      {/* Main Lyrics Scroller */}
+      {/* Main Open Lyrics Scroller */}
       {lines.length === 0 ? (
         <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
-          <p className="text-2xl font-bold text-white/85">No encontramos letra automática para esta canción</p>
-          <p className="mt-2 max-w-md text-sm text-white/55">
+          <p className="font-serif text-3xl italic text-white/85">
+            No encontramos letra automática para esta canción
+          </p>
+          <p className="mt-2 max-w-md text-xs text-white/50">
             Puedes buscar manualmente en LRCLIB, cargar un archivo .lrc o pegar la letra tú mismo.
           </p>
           <button
             onClick={onOpenLyricsModal}
-            className="mt-5 rounded-2xl bg-white/15 px-5 py-2.5 text-sm font-semibold text-white backdrop-blur-xl transition hover:bg-white/25"
+            className="mt-6 rounded-full bg-white px-5 py-2.5 text-xs font-bold text-black transition hover:scale-105"
           >
             Buscar o pegar letra
           </button>
@@ -247,11 +275,11 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
       ) : (
         <div
           ref={containerRef}
-          className="relative flex-1 overflow-y-auto overflow-x-hidden px-6 sm:px-14 lg:px-24 py-[26vh] scroll-smooth"
+          className="lyrics-fade-mask relative flex-1 overflow-y-auto overflow-x-hidden scroll-smooth px-6 py-[26vh] sm:px-14 lg:px-24"
         >
           {!isSynced && (
-            <div className="mb-8 inline-flex items-center gap-2 rounded-full border border-amber-400/25 bg-amber-400/10 px-3.5 py-1 text-xs font-medium text-amber-200">
-              Letra sin marcas de tiempo exactas (modo desplazamiento automático)
+            <div className="mb-8 border-l-2 border-amber-300/70 pl-3 text-xs font-medium text-amber-200/85">
+              Letra sin marcas de tiempo exactas (desplazamiento automático)
             </div>
           )}
 
@@ -290,18 +318,18 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
                     lineRefs.current[idx] = el;
                   }}
                   onClick={() => onSeek(Math.max(0, line.time - offsetSec))}
-                  className={`w-full max-w-full overflow-visible pr-4 sm:pr-8 text-left transition-all duration-500 ease-out focus:outline-none ${
+                  className={`w-full max-w-full overflow-visible pr-4 text-left transition-all duration-500 ease-out focus:outline-none sm:pr-8 ${
                     isActive
                       ? 'origin-left scale-[1.015] opacity-100'
                       : isPast
                         ? 'opacity-30 hover:opacity-80'
                         : distance <= 2
                           ? 'opacity-55 hover:opacity-90'
-                          : 'opacity-30 blur-[0.6px] hover:opacity-85 hover:blur-0'
+                          : 'opacity-28 blur-[0.6px] hover:opacity-85 hover:blur-0'
                   }`}
                 >
                   <div
-                    className="flex flex-wrap gap-x-[0.3em] gap-y-1.5 font-extrabold tracking-tight break-words"
+                    className="flex flex-wrap gap-x-[0.3em] gap-y-1.5 break-words font-extrabold tracking-tight"
                     style={{
                       fontSize: `clamp(1.25rem, ${vwSize}vw, ${maxRem}rem)`,
                       lineHeight: 1.34,
@@ -312,7 +340,7 @@ export const LyricsStage: React.FC<LyricsStageProps> = ({
                         return (
                           <span
                             key={wIdx}
-                            className={`inline-block py-[0.14em] -my-[0.14em] ${
+                            className={`inline-block -my-[0.14em] py-[0.14em] ${
                               isPast ? 'text-white/90' : 'text-white/75'
                             }`}
                           >

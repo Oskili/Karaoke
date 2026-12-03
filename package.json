@@ -1,7 +1,7 @@
 {
   "name": "aurasing",
   "productName": "AuraSing",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "AuraSing — Karaoke de escritorio estilo Apple Music Sing para Windows",
   "main": "dist-electron/main.cjs",
   "author": "AuraSing",
@@ -14,15 +14,23 @@
     "start": "npm run build && node scripts/launch-electron.mjs",
     "fetch:bins": "node scripts/fetch-binaries.mjs",
     "gen:icon": "node scripts/generate-icon.mjs",
-    "build:exe": "npm run fetch:bins && npm run gen:icon && npm run build && electron-builder --win nsis --publish never"
+    "clean:release": "node scripts/clean-release.mjs",
+    "build:exe": "npm run clean:release && npm run fetch:bins && npm run gen:icon && npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
+    "@radix-ui/react-dialog": "^1.3.1",
+    "@radix-ui/react-popover": "^1.3.1",
+    "@radix-ui/react-slider": "^1.6.1",
+    "@radix-ui/react-switch": "^1.4.1",
+    "@radix-ui/react-tooltip": "^1.4.1",
     "electron-updater": "^6.3.9",
     "express": "^4.21.2",
     "ffmpeg-static": "^5.2.0",
+    "framer-motion": "^14.14.0",
     "lucide-react": "^0.475.0",
     "music-metadata": "^10.6.4",
     "qrcode": "^1.5.4",
+    "sonner": "^2.0.8",
     "ws": "^8.18.0"
   },
   "devDependencies": {
